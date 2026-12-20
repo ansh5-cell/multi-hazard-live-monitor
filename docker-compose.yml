@@ -93,6 +93,39 @@ services:
       timeout: 5s
       retries: 20
 
+  # ---------------------------------------------------------------
+  # Our Python services. They run INSIDE Docker, so they reach the
+  # broker as redpanda:9092 and the database as postgres:5432 (the
+  # internal addresses), not the localhost ones your Mac uses.
+  # ---------------------------------------------------------------
+  usgs-poller:
+    build: .
+    container_name: usgs-poller
+    command: ["python", "-m", "producers.usgs_poller"]
+    env_file: .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    depends_on:
+      create-topics:
+        condition: service_completed_successfully
+    restart: unless-stopped   # if it crashes, Docker starts it again
+
+  processor:
+    build: .
+    container_name: processor
+    command: ["python", "-m", "processor.main"]
+    env_file: .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    depends_on:
+      create-topics:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 # Named volumes live inside Docker and keep data between restarts.
 volumes:
   redpanda_data:

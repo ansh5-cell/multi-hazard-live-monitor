@@ -1,0 +1,7 @@
+# Files Docker should never copy into an image
+.env
+.venv
+.git
+__pycache__
+samples
+reference_data
