@@ -4,14 +4,19 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 1 of 11 (setup) complete. The infrastructure runs and a hello-world
-> message flows from a producer through Redpanda to a consumer and into Postgres.
+> **Status:** Phase 2 of 11 complete. Live USGS earthquakes flow from a poller through
+> Redpanda to a processor that normalizes them, deduplicates them, tracks revisions, and
+> stores them in Postgres.
 
 ## Architecture (so far)
 
 ```
-hello_producer.py ──► Redpanda topic "hello.world" ──► hello_consumer.py ──► Postgres
-   (your Mac)          (Docker container)               (your Mac)          (Docker container)
+USGS feed ──► usgs-poller ──► raw.earthquakes ──► processor ──► hazards.normalized
+ (every 60s)   (publishes new           │            │  └──────► hazards.dead_letter
+               or revised only)         │            ▼
+                                        │        Postgres: raw_events (bronze)
+                                        │                  hazard_events (one row per event)
+                                        │                  hazard_event_history (every version)
 ```
 
 Planned end state:
@@ -30,6 +35,8 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `create-topics` | One-shot helper that creates our topics, then exits | (no port) |
 | `console` | Web UI to browse topics and messages | http://localhost:8080 |
 | `postgres` | The warehouse database | `localhost:5433` |
+| `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
+| `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
 ## Topics
 
@@ -55,14 +62,13 @@ source .venv/bin/activate            # activate it (do this in every new Termina
 pip install -r requirements.txt
 
 # 2. Start the infrastructure
-docker compose up -d
+docker compose up -d --build         # --build rebuilds our Python image after code changes
 docker compose ps                    # redpanda and postgres should say "healthy"
 
-# 3. Send and receive test messages (run from the project root)
-python -m producers.hello_producer
-python -m processor.hello_consumer   # Ctrl + C to stop
+# 3. Watch earthquakes flow in (Ctrl + C stops watching, not the services)
+docker compose logs -f usgs-poller processor
 
-# 4. Run the tests
+# 4. Run the tests (the database tests need the containers running)
 pytest
 ```
 
@@ -90,7 +96,14 @@ tests/        pytest tests
   to Postgres, so a crash can cause a re-read but never a skipped message (at-least-once).
 - **Idempotent writes:** `ON CONFLICT DO NOTHING` on a primary key makes re-reads harmless.
   At-least-once delivery plus idempotent writes gives effectively-once results.
+- **Upsert with a version check:** one row per event; an update applies only if the
+  source's `updated_at` is newer, so duplicates and late out-of-order versions are ignored.
+- **Raw + current + history in one transaction:** raw data is kept for reprocessing,
+  current state is easy to query, and every revision is preserved.
+- **Poll the past-day feed, publish only changes:** catches late revisions and recovers
+  from downtime on its own, without flooding the raw topic.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 
-See [docs/concepts.md](docs/concepts.md) for plain-English explanations of each concept.
+See [docs/schema.md](docs/schema.md) for the common schema and severity mapping, and
+[docs/concepts.md](docs/concepts.md) for plain-English explanations of each concept.

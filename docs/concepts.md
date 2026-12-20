@@ -46,3 +46,42 @@ makes the second time harmless. Together they give effectively-once results.
 **Listeners and advertised addresses.** Redpanda listens on `redpanda:9092` for other containers
 and on `localhost:19092` for programs on your Mac. It has to tell each client the right address
 to connect back to, which is why the Compose file has two listener entries.
+
+## Phase 2: Earthquakes end to end
+
+**Polling.** USGS does not push data to us, so the poller asks every 60 seconds. It
+remembers each event's `updated` time and only publishes events that are new or revised.
+
+**Envelope.** The poller wraps each raw record as `{source, fetched_at, payload}`, so we
+know where and when it came from without changing the original record.
+
+**Normalization.** Converting each source's own format into one common schema, so
+everything downstream (storage, windows, map) only needs to understand one shape.
+
+**Bronze / raw layer.** The `raw_events` table stores every message exactly as it
+arrived. If a bug is found in the normalizer, the raw data is still there to reprocess.
+
+**Upsert.** "Insert, or update if it already exists." In Postgres:
+`INSERT ... ON CONFLICT (event_id) DO UPDATE`. One row per real-world event, no matter
+how many times it arrives.
+
+**Version check (handling out-of-order updates).** The update only happens
+`WHERE new.updated_at > stored.updated_at`. A duplicate or an OLD version that arrives
+late is ignored, so the newest version always wins regardless of arrival order.
+
+**Change history.** Every accepted version is also written to `hazard_event_history`,
+so you can see that a quake went from M 3.5 to M 4.2.
+
+**Transaction.** The raw row, the current row, and the history row are saved together or
+not at all. A crash halfway leaves nothing half-written.
+
+**Processing order for crash safety.** produce to Kafka, flush, commit the database,
+and only then commit the Kafka offset. A crash at any point means the message is read
+again, and the upsert makes re-reading harmless.
+
+**Dead-letter topic.** Broken messages are not dropped and do not crash the processor.
+They go to `hazards.dead_letter` with a reason so they can be investigated.
+
+**Internal vs. external addresses in Docker.** Inside Docker, services reach each other
+by service name (`redpanda:9092`, `postgres:5432`). Scripts on your Mac use
+`localhost:19092` and `localhost:5433`.
