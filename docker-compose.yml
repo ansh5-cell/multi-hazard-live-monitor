@@ -1,0 +1,101 @@
+# Docker Compose describes every container in the project.
+# Start everything:  docker compose up -d
+# Stop everything:   docker compose down        (data is kept in volumes)
+# Wipe all data:     docker compose down -v
+
+services:
+
+  # ---------------------------------------------------------------
+  # Redpanda: our Kafka-compatible message broker.
+  # Producers write messages to its topics; consumers read them.
+  # ---------------------------------------------------------------
+  redpanda:
+    image: redpandadata/redpanda:v26.3.2
+    container_name: redpanda
+    command:
+      - redpanda
+      - start
+      # Redpanda listens on two addresses ("listeners"):
+      #   internal = for other containers, reached as redpanda:9092
+      #   external = for scripts on your Mac, reached as localhost:19092
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      # The "advertised" address is what the broker tells clients to connect back to.
+      # It must match where each kind of client can actually reach it.
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      # dev-container mode: sensible settings for a laptop (single node, low resources)
+      - --mode=dev-container
+      # Use 1 CPU core and 1 GB of memory so it plays nicely with the rest of your Mac
+      - --smp=1
+      - --memory=1G
+      # Turn off automatic topic creation: a typo in a topic name should fail loudly,
+      # not silently create a new empty topic. We create topics on purpose below.
+      - --set=redpanda.auto_create_topics_enabled=false
+    ports:
+      - "19092:19092"   # Kafka API for scripts on your Mac
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      # "Healthy: true" means the broker is ready to accept messages
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ---------------------------------------------------------------
+  # create-topics: a one-shot helper. It waits until Redpanda is
+  # healthy, creates our topics, then exits. Safe to rerun.
+  # ---------------------------------------------------------------
+  create-topics:
+    image: redpandadata/redpanda:v26.3.2
+    container_name: create-topics
+    entrypoint: ["bash", "/scripts/create_topics.sh"]
+    volumes:
+      - ./scripts/create_topics.sh:/scripts/create_topics.sh:ro
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    restart: "no"
+
+  # ---------------------------------------------------------------
+  # Redpanda Console: a web UI to browse topics and messages.
+  # Open http://localhost:8080 in your browser.
+  # ---------------------------------------------------------------
+  console:
+    image: redpandadata/console:v3.15.0
+    container_name: console
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports:
+      - "8080:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------
+  # Postgres: our warehouse. SQL files in db/init/ run automatically
+  # the FIRST time the database is created (when the volume is empty).
+  # ---------------------------------------------------------------
+  postgres:
+    image: postgres:18
+    container_name: postgres
+    environment:
+      # Values come from your .env file (Compose reads it automatically)
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT}:5432"   # your Mac's port : the container's port
+    volumes:
+      # Named volume so data survives "docker compose down". Postgres 18+ stores data here.
+      - postgres_data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+# Named volumes live inside Docker and keep data between restarts.
+volumes:
+  redpanda_data:
+  postgres_data:
