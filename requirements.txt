@@ -1,0 +1,8 @@
+# Kafka client library (works with Redpanda because Redpanda speaks the Kafka protocol)
+confluent-kafka==2.16.2
+# Postgres driver; the [binary] extra ships a prebuilt version so nothing needs compiling
+psycopg[binary]==3.3.10
+# Loads settings from the .env file into environment variables
+python-dotenv==1.2.4
+# Test runner
+pytest==9.2.0

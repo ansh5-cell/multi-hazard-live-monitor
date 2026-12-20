@@ -1,0 +1,17 @@
+# Secrets: the real .env file holds passwords and API keys, so it never goes in git.
+# .env.example (a template with fake values) IS committed.
+.env
+
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large downloaded reference files (Census boundaries). The folder stays, its contents do not.
+reference_data/*
+!reference_data/.gitkeep
+
+# Editor and OS clutter
+.vscode/
+.DS_Store
