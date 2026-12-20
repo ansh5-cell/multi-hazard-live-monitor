@@ -3,6 +3,11 @@
 # It checks first, so running it again does nothing harmful ("idempotent").
 
 BROKERS="redpanda:9092"
+ADMIN_API="redpanda:9644"
+
+# Turn off automatic topic creation: a typo in a topic name should fail loudly,
+# not silently create a new empty topic. We create every topic on purpose below.
+rpk cluster config set auto_create_topics_enabled false -X admin.hosts="$ADMIN_API"
 
 # 3 partitions per topic: enough to show how Kafka splits a topic into parallel
 # pieces, small enough to read easily in the console.

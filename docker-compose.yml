@@ -27,9 +27,6 @@ services:
       # Use 1 CPU core and 1 GB of memory so it plays nicely with the rest of your Mac
       - --smp=1
       - --memory=1G
-      # Turn off automatic topic creation: a typo in a topic name should fail loudly,
-      # not silently create a new empty topic. We create topics on purpose below.
-      - --set=redpanda.auto_create_topics_enabled=false
     ports:
       - "19092:19092"   # Kafka API for scripts on your Mac
     volumes:
@@ -43,7 +40,8 @@ services:
 
   # ---------------------------------------------------------------
   # create-topics: a one-shot helper. It waits until Redpanda is
-  # healthy, creates our topics, then exits. Safe to rerun.
+  # healthy, turns off automatic topic creation, creates our topics,
+  # then exits. Safe to rerun.
   # ---------------------------------------------------------------
   create-topics:
     image: redpandadata/redpanda:v26.3.2
