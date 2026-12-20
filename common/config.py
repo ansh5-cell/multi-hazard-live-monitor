@@ -33,6 +33,19 @@ POSTGRES_PASSWORD = get_setting("POSTGRES_PASSWORD")
 POSTGRES_DB = get_setting("POSTGRES_DB", "hazards")
 
 
+# --- Data sources ---
+# Every request we send identifies the app, as NWS requires and USGS appreciates.
+HTTP_USER_AGENT = get_setting(
+    "NWS_USER_AGENT", "(multi-hazard-live-monitor, contact-not-set@example.com)"
+)
+USGS_FEED_URL = get_setting(
+    "USGS_FEED_URL",
+    "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
+)
+# USGS regenerates its feeds about once a minute, so polling faster gains nothing.
+POLL_INTERVAL_SECONDS = int(get_setting("POLL_INTERVAL_SECONDS", "60"))
+
+
 def postgres_connection_string():
     """Build the connection string that psycopg uses to log in to Postgres."""
     return (
