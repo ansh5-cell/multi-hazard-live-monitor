@@ -1,0 +1,133 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "generated": 1797759680000,
+    "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
+    "title": "USGS All Earthquakes, Past Day",
+    "status": 200,
+    "api": "2.8.2",
+    "count": 204
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 3.5,
+        "place": "70 km SSW of Kaktovik, Alaska",
+        "time": 1797759384378,
+        "updated": 1797759653678,
+        "tz": null,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026zcsyjg",
+        "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/aka2026zcsyjg.geojson",
+        "felt": null,
+        "cdi": null,
+        "mmi": null,
+        "alert": null,
+        "status": "automatic",
+        "tsunami": 0,
+        "sig": 188,
+        "net": "ak",
+        "code": "a2026zcsyjg",
+        "ids": ",aka2026zcsyjg,",
+        "sources": ",ak,",
+        "types": ",origin,phase-data,",
+        "nst": 67,
+        "dmin": 0.2,
+        "rms": 1.2,
+        "gap": 95,
+        "magType": "ml",
+        "type": "earthquake",
+        "title": "M 3.5 - 70 km SSW of Kaktovik, Alaska"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -144.214,
+          69.537,
+          5
+        ]
+      },
+      "id": "aka2026zcsyjg"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 5.8,
+        "place": "34 km ESE of Erci\u015f, Turkey",
+        "time": 1797716182332,
+        "updated": 1797742518186,
+        "tz": null,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7bn",
+        "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000u7bn.geojson",
+        "felt": 12,
+        "cdi": 4.2,
+        "mmi": 7.962,
+        "alert": "yellow",
+        "status": "reviewed",
+        "tsunami": 0,
+        "sig": 655,
+        "net": "us",
+        "code": "7000u7bn",
+        "ids": ",us7000u7bn,",
+        "sources": ",us,",
+        "types": ",dyfi,ground-failure,losspager,origin,phase-data,shakemap,",
+        "nst": 78,
+        "dmin": 0.793,
+        "rms": 0.77,
+        "gap": 54,
+        "magType": "mww",
+        "type": "earthquake",
+        "title": "M 5.8 - 34 km ESE of Erci\u015f, Turkey"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          43.7259,
+          38.91,
+          10
+        ]
+      },
+      "id": "us7000u7bn"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 5.4,
+        "place": "northern Mid-Atlantic Ridge",
+        "time": 1797757005246,
+        "updated": 1797758500376,
+        "tz": null,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7ea",
+        "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000u7ea.geojson",
+        "felt": null,
+        "cdi": null,
+        "mmi": 0,
+        "alert": "green",
+        "status": "reviewed",
+        "tsunami": 0,
+        "sig": 449,
+        "net": "us",
+        "code": "7000u7ea",
+        "ids": ",us7000u7ea,",
+        "sources": ",us,",
+        "types": ",losspager,moment-tensor,origin,phase-data,shakemap,",
+        "nst": 97,
+        "dmin": 8.328,
+        "rms": 0.74,
+        "gap": 25,
+        "magType": "mww",
+        "type": "earthquake",
+        "title": "M 5.4 - northern Mid-Atlantic Ridge"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -27.619,
+          45.951,
+          10
+        ]
+      },
+      "id": "us7000u7ea"
+    }
+  ]
+}
