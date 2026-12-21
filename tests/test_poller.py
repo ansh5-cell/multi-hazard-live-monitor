@@ -1,6 +1,15 @@
-"""Tests for the USGS poller's change detection (no network or Kafka needed)."""
+"""Tests for the pollers' shared change detection (no network or Kafka needed)."""
 
-from producers.usgs_poller import find_new_or_changed, remember_published
+from producers.polling import find_new_or_changed as find_with_field
+from producers.polling import remember_published as remember_with_field
+
+
+def find_new_or_changed(features, last_seen):
+    return find_with_field(features, last_seen, "updated")
+
+
+def remember_published(features):
+    return remember_with_field(features, "updated")
 
 
 def feature(event_id, updated):
