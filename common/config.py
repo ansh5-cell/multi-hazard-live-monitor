@@ -42,6 +42,9 @@ USGS_FEED_URL = get_setting(
     "USGS_FEED_URL",
     "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
 )
+NWS_ALERTS_URL = get_setting("NWS_ALERTS_URL", "https://api.weather.gov/alerts/active")
+NWS_API_BASE_URL = get_setting("NWS_API_BASE_URL", "https://api.weather.gov")
+
 # USGS regenerates its feeds about once a minute, so polling faster gains nothing.
 POLL_INTERVAL_SECONDS = int(get_setting("POLL_INTERVAL_SECONDS", "60"))
 

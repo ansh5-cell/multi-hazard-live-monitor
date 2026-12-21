@@ -110,6 +110,18 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped   # if it crashes, Docker starts it again
 
+  nws-poller:
+    build: .
+    container_name: nws-poller
+    command: ["python", "-m", "producers.nws_poller"]
+    env_file: .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    depends_on:
+      create-topics:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   processor:
     build: .
     container_name: processor
