@@ -8,3 +8,5 @@ python-dotenv==1.2.4
 pytest==9.2.0
 # Simple HTTP client for calling the hazard APIs
 requests==2.34.2
+# Geometry math (polygon centers now, point-in-state lookups in Phase 5)
+shapely==2.2.0
