@@ -53,12 +53,12 @@ def save_raw_event(connection, topic, partition, offset, raw_message):
 UPSERT_SQL = """
     INSERT INTO hazard_events (
         event_id, source, hazard_type, severity, title, latitude, longitude,
-        event_time, updated_at, ingested_at, status, region, raw_payload
+        event_time, updated_at, ingested_at, ends_at, status, region, raw_payload
     )
     VALUES (
         %(event_id)s, %(source)s, %(hazard_type)s, %(severity)s, %(title)s,
         %(latitude)s, %(longitude)s, %(event_time)s, %(updated_at)s,
-        %(ingested_at)s, %(status)s, %(region)s, %(raw_payload)s
+        %(ingested_at)s, %(ends_at)s, %(status)s, %(region)s, %(raw_payload)s
     )
     ON CONFLICT (event_id) DO UPDATE SET
         severity        = EXCLUDED.severity,
@@ -67,6 +67,7 @@ UPSERT_SQL = """
         longitude       = EXCLUDED.longitude,
         event_time      = EXCLUDED.event_time,
         updated_at      = EXCLUDED.updated_at,
+        ends_at         = EXCLUDED.ends_at,
         region          = EXCLUDED.region,
         raw_payload     = EXCLUDED.raw_payload,
         status          = CASE WHEN EXCLUDED.status = 'cancelled' THEN 'cancelled'
@@ -80,11 +81,12 @@ UPSERT_SQL = """
 SAVE_HISTORY_SQL = """
     INSERT INTO hazard_event_history (
         event_id, revision, severity, title, latitude, longitude,
-        event_time, updated_at, status, raw_payload
+        event_time, updated_at, ends_at, status, raw_payload
     )
     VALUES (
         %(event_id)s, %(revision)s, %(severity)s, %(title)s, %(latitude)s,
-        %(longitude)s, %(event_time)s, %(updated_at)s, %(status)s, %(raw_payload)s
+        %(longitude)s, %(event_time)s, %(updated_at)s, %(ends_at)s, %(status)s,
+        %(raw_payload)s
     )
     ON CONFLICT (event_id, updated_at) DO NOTHING
 """

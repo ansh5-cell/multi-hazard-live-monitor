@@ -95,6 +95,7 @@ def normalize_earthquake(raw_message):
         "event_time": epoch_ms_to_iso(event_time_ms),
         "updated_at": epoch_ms_to_iso(updated_ms),
         "ingested_at": raw_message.get("fetched_at"),
+        "ends_at": None,  # earthquakes do not have an end time
         "status": status,
         "region": None,  # filled in during Phase 5
         "raw_payload": feature,

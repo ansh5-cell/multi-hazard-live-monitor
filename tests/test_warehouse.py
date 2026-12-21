@@ -40,6 +40,7 @@ def make_event(updated_at="2026-12-20T10:00:00+00:00", severity=2, status="activ
         "event_time": "2026-12-20T09:59:00+00:00",
         "updated_at": updated_at,
         "ingested_at": "2026-12-20T10:00:05+00:00",
+        "ends_at": None,
         "status": status,
         "region": None,
         "raw_payload": {"note": "test"},
