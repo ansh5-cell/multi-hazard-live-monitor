@@ -20,17 +20,23 @@ import psycopg
 
 from common.config import postgres_connection_string
 from common.kafka_utils import make_consumer, make_producer
-from common.topics import HAZARDS_DEAD_LETTER, HAZARDS_NORMALIZED, RAW_EARTHQUAKES
+from common.topics import (
+    HAZARDS_DEAD_LETTER,
+    HAZARDS_NORMALIZED,
+    RAW_EARTHQUAKES,
+    RAW_WEATHER_ALERTS,
+)
 from processor.earthquakes import normalize_earthquake
 from processor.errors import InvalidEvent, SkipEvent
+from processor.nws_lineage import find_chain, record_alert
+from processor.nws_zones import locate_zones
 from processor.warehouse import apply_schema, save_raw_event, upsert_hazard_event
+from processor.weather_alerts import normalize_weather_alert
 
 GROUP_ID = "hazard-processor"
 
-# Which normalizer handles which raw topic. Phases 3 and 4 add entries here.
-NORMALIZERS = {
-    RAW_EARTHQUAKES: normalize_earthquake,
-}
+# Every raw topic the processor reads. Phase 4 adds wildfires.
+RAW_TOPICS = [RAW_EARTHQUAKES, RAW_WEATHER_ALERTS]
 
 # Print a running summary after this many messages
 SUMMARY_EVERY = 100
@@ -49,6 +55,21 @@ def build_dead_letter(message, reason):
     }
 
 
+def normalize(topic, raw_message, connection):
+    """Pick the right normalizer for the topic the message came from."""
+    if topic == RAW_EARTHQUAKES:
+        return normalize_earthquake(raw_message)
+    if topic == RAW_WEATHER_ALERTS:
+        # Weather alerts need two database lookups; we hand them over as
+        # small functions so the normalizer itself stays database-free.
+        return normalize_weather_alert(
+            raw_message,
+            find_chain=lambda alert_ids: find_chain(connection, alert_ids),
+            locate_zones=lambda zone_urls: locate_zones(connection, zone_urls),
+        )
+    raise ValueError(f"no normalizer for topic {topic}")
+
+
 def process_message(message, connection, producer):
     """Handle one Kafka message. Returns a short outcome label for logging and counting."""
     try:
@@ -60,9 +81,8 @@ def process_message(message, connection, producer):
 
     save_raw_event(connection, message.topic(), message.partition(), message.offset(), raw_message)
 
-    normalize = NORMALIZERS[message.topic()]
     try:
-        event = normalize(raw_message)
+        event = normalize(message.topic(), raw_message, connection)
     except SkipEvent:
         return "skipped"
     except InvalidEvent as error:
@@ -71,6 +91,10 @@ def process_message(message, connection, producer):
         return "dead_letter"
 
     outcome = upsert_hazard_event(connection, event)
+    if message.topic() == RAW_WEATHER_ALERTS:
+        # Remember this alert's chain so its future updates find this event
+        alert_id = raw_message["payload"]["properties"]["id"]
+        record_alert(connection, alert_id, event["event_id"], event["event_time"])
     if outcome in ("inserted", "updated"):
         # Only real changes go downstream, keyed by event_id so each event's
         # versions stay in order within one partition.
@@ -89,10 +113,10 @@ def main():
     connection = psycopg.connect(postgres_connection_string())
     apply_schema(connection)
     producer = make_producer(client_id="hazard-processor")
-    consumer = make_consumer(group_id=GROUP_ID, topics=list(NORMALIZERS.keys()))
+    consumer = make_consumer(group_id=GROUP_ID, topics=RAW_TOPICS)
     counts = Counter()
 
-    print(f"Processing {list(NORMALIZERS.keys())} as group {GROUP_ID}. Ctrl + C to stop.")
+    print(f"Processing {RAW_TOPICS} as group {GROUP_ID}. Ctrl + C to stop.")
     try:
         while True:
             message = consumer.poll(timeout=1.0)

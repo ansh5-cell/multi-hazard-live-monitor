@@ -1,0 +1,338 @@
+{
+  "note": "Real alerts from api.weather.gov/alerts/active on 2026-12-21",
+  "alert_new": {
+    "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b3b817bfc3d7dc5174e736d0052a7810749b528a.001.2",
+    "type": "Feature",
+    "geometry": null,
+    "properties": {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b3b817bfc3d7dc5174e736d0052a7810749b528a.001.2",
+      "@type": "wx:Alert",
+      "id": "urn:oid:2.49.0.1.840.0.b3b817bfc3d7dc5174e736d0052a7810749b528a.001.2",
+      "areaDesc": "Tidal Potomac from Key Bridge to Indian Head MD",
+      "geocode": {
+        "SAME": [
+          "073535"
+        ],
+        "UGC": [
+          "ANZ535"
+        ]
+      },
+      "affectedZones": [
+        "https://api.weather.gov/zones/forecast/ANZ535"
+      ],
+      "references": [],
+      "sent": "2026-12-20T19:05:00-05:00",
+      "effective": "2026-12-20T19:05:00-05:00",
+      "onset": "2026-12-21T10:00:00-05:00",
+      "expires": "2026-12-21T03:15:00-05:00",
+      "ends": "2026-12-21T17:00:00-05:00",
+      "status": "Actual",
+      "messageType": "Alert",
+      "category": "Met",
+      "severity": "Minor",
+      "certainty": "Likely",
+      "urgency": "Expected",
+      "event": "Small Craft Advisory",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "senderName": "NWS Baltimore MD/Washington DC",
+      "headline": "Small Craft Advisory issued December 20 at 7:05PM EST until December 21 at 5:00PM EST by NWS Baltimore MD/Washington DC",
+      "description": "* WHAT...West winds around 10 kt with gusts up to 20 kt expected.\n\n* WHERE...Tidal Potomac from Key Bridge to Indian Head MD.\n\n* WHEN...From 10 AM to 5 PM EST Monday.\n\n* IMPACTS...Conditions will be hazardous to small craft.",
+      "instruction": "Inexperienced mariners, especially those operating smaller\nvessels, should avoid navigating in hazardous conditions.",
+      "response": "Avoid",
+      "note": null,
+      "parameters": {
+        "AWIPSidentifier": [
+          "MWWLWX"
+        ],
+        "WMOidentifier": [
+          "WHUS71 KLWX 210005"
+        ],
+        "NWSheadline": [
+          "SMALL CRAFT ADVISORY IN EFFECT FROM 10 AM TO 5 PM EST MONDAY... ...SMALL CRAFT ADVISORY FOR TONIGHT IS CANCELLED"
+        ],
+        "BLOCKCHANNEL": [
+          "EAS",
+          "NWEM",
+          "CMAS"
+        ],
+        "VTEC": [
+          "/O.NEW.KLWX.SC.Y.0197.261221T1500Z-261221T2200Z/"
+        ],
+        "eventEndingTime": [
+          "2026-12-21T17:00:00-05:00"
+        ]
+      },
+      "scope": "Public",
+      "code": "IPAWSv1.0",
+      "language": "en-US",
+      "web": "http://www.weather.gov",
+      "eventCode": {
+        "SAME": [
+          "NWS"
+        ],
+        "NationalWeatherService": [
+          "SCY"
+        ]
+      }
+    }
+  },
+  "alert_update": {
+    "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b3f2a38aa176fc2cce6ba826fdae29ae55c63a6b.002.1",
+    "type": "Feature",
+    "geometry": null,
+    "properties": {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b3f2a38aa176fc2cce6ba826fdae29ae55c63a6b.002.1",
+      "@type": "wx:Alert",
+      "id": "urn:oid:2.49.0.1.840.0.b3f2a38aa176fc2cce6ba826fdae29ae55c63a6b.002.1",
+      "areaDesc": "Pribilof Islands",
+      "geocode": {
+        "SAME": [
+          "002016"
+        ],
+        "UGC": [
+          "AKZ795"
+        ]
+      },
+      "affectedZones": [
+        "https://api.weather.gov/zones/forecast/AKZ795"
+      ],
+      "references": [
+        {
+          "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71aa9264f998c18ae89eb00dcbe054b6a270dff3.001.1",
+          "identifier": "urn:oid:2.49.0.1.840.0.71aa9264f998c18ae89eb00dcbe054b6a270dff3.001.1",
+          "sender": "w-nws.webmaster@noaa.gov",
+          "sent": "2026-12-20T10:18:00-09:00"
+        }
+      ],
+      "sent": "2026-12-20T15:21:00-09:00",
+      "effective": "2026-12-20T15:21:00-09:00",
+      "onset": "2026-12-21T00:00:00-09:00",
+      "expires": "2026-12-21T06:30:00-09:00",
+      "ends": "2026-12-21T11:00:00-09:00",
+      "status": "Actual",
+      "messageType": "Update",
+      "category": "Met",
+      "severity": "Moderate",
+      "certainty": "Likely",
+      "urgency": "Expected",
+      "event": "Winter Weather Advisory",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "senderName": "NWS Anchorage AK",
+      "headline": "Winter Weather Advisory issued December 20 at 3:21PM AKST until December 21 at 11:00AM AKST by NWS Anchorage AK",
+      "description": "* WHAT...Snow and blowing snow expected. Total snow accumulations up\nto 4 inches. Winds gusting as high as 60 mph. Visibility down to\none half mile at times.\n\n* WHERE...Pribilof Islands.\n\n* WHEN...From midnight tonight to 11 AM AKST Monday.\n\n* IMPACTS...Travel could be very difficult. Areas of blowing snow\ncould significantly reduce visibility.\n\n* ADDITIONAL DETAILS...A strong, gale force front preceding a large\nlow pressure system emerging from the North Pacific is on track to\nmove across the Pribilof Islands late tonight through Monday\nmorning. Initially, temperatures and snow levels will be sufficient\nto support snow. With strong winds gusting to 60 mph, the main\nconcern here is blowing snow reducing visibility down to one half\nmile. As the morning wears on, the expectation is for temperatures\nto slowly moderate and snow levels to marginally increase, allowing\nfor rain to mix in. The front exits the area by noon Monday.",
+      "instruction": "Slow down and use caution while traveling.",
+      "response": "Execute",
+      "note": null,
+      "parameters": {
+        "AWIPSidentifier": [
+          "WSWALU"
+        ],
+        "WMOidentifier": [
+          "WWAK42 PAFC 210021"
+        ],
+        "NWSheadline": [
+          "WINTER WEATHER ADVISORY REMAINS IN EFFECT FROM MIDNIGHT TONIGHT TO 11 AM AKST MONDAY"
+        ],
+        "BLOCKCHANNEL": [
+          "EAS",
+          "NWEM",
+          "CMAS"
+        ],
+        "VTEC": [
+          "/O.CON.PAFC.WW.Y.0082.261221T0900Z-261221T2000Z/"
+        ],
+        "eventEndingTime": [
+          "2026-12-21T11:00:00-09:00"
+        ]
+      },
+      "scope": "Public",
+      "code": "IPAWSv1.0",
+      "language": "en-US",
+      "web": "http://www.weather.gov",
+      "eventCode": {
+        "SAME": [
+          "NWS"
+        ],
+        "NationalWeatherService": [
+          "WWY"
+        ]
+      }
+    }
+  },
+  "alert_with_polygon": {
+    "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2582b2852df8b7fae70ee486087dfffb6f729298.001.1",
+    "type": "Feature",
+    "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [
+            -106.15,
+            36.08
+          ],
+          [
+            -106.11,
+            36.1
+          ],
+          [
+            -106.07,
+            36.06
+          ],
+          [
+            -106.1,
+            36.03
+          ],
+          [
+            -106.15,
+            36.08
+          ]
+        ]
+      ]
+    },
+    "properties": {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2582b2852df8b7fae70ee486087dfffb6f729298.001.1",
+      "@type": "wx:Alert",
+      "id": "urn:oid:2.49.0.1.840.0.2582b2852df8b7fae70ee486087dfffb6f729298.001.1",
+      "areaDesc": "Rio Arriba, NM",
+      "geocode": {
+        "SAME": [
+          "035039"
+        ],
+        "UGC": [
+          "NMC039"
+        ]
+      },
+      "affectedZones": [
+        "https://api.weather.gov/zones/county/NMC039"
+      ],
+      "references": [
+        {
+          "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.51232a0275d528acc1d316870539b55b8794ac4c.001.1",
+          "identifier": "urn:oid:2.49.0.1.840.0.51232a0275d528acc1d316870539b55b8794ac4c.001.1",
+          "sender": "w-nws.webmaster@noaa.gov",
+          "sent": "2026-12-20T09:25:00-07:00"
+        }
+      ],
+      "sent": "2026-12-20T14:27:00-07:00",
+      "effective": "2026-12-20T14:27:00-07:00",
+      "onset": "2026-12-20T14:27:00-07:00",
+      "expires": "2026-12-21T10:00:00-07:00",
+      "ends": null,
+      "status": "Actual",
+      "messageType": "Update",
+      "category": "Met",
+      "severity": "Minor",
+      "certainty": "Observed",
+      "urgency": "Expected",
+      "event": "Flood Advisory",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "senderName": "NWS Albuquerque NM",
+      "headline": "Flood Advisory issued December 20 at 2:27PM MST by NWS Albuquerque NM",
+      "description": "...The Flood Advisory continues for the following rivers in New\nMexico...\n\nRio Chama Below Chamita affecting Rio Arriba County.\n\n* WHAT...Flooding caused by upstream dam release continues.\n\n* WHERE...Rio Chama below Chamita.\n\n* WHEN...Until further notice.\n\n* IMPACTS...At 5.5 feet, the Rio Chama is bankfull. Properties\nimmediately adjacent to the river upstream of the bridge on SR-74\nand especially near the junction with the Rio Ojo Caliente may see\nwater encroach onto low lying areas.\n\n* ADDITIONAL DETAILS...\n- At 2:00 PM MST Sunday the stage was 5.5 feet.\n- Bankfull stage is 5.5 feet.\n- Forecast...The river is expected to remain steady below flood\nstage at 5.5 feet.\n- Action stage is 5.5 feet.\n- Flood stage is 6.0 feet.\n- http://www.weather.gov/safety/flood",
+      "instruction": "If you encounter a flooded roadway, turn around and find an\nalternative route.\n\nCaution is urged when walking near riverbanks.\n\nAdditional information is available at www.weather.gov/abq.\n\nThe next statement will be issued Monday morning at 1000 AM MST.",
+      "response": "Avoid",
+      "note": null,
+      "parameters": {
+        "AWIPSidentifier": [
+          "FLSABQ"
+        ],
+        "WMOidentifier": [
+          "WGUS85 KABQ 202127"
+        ],
+        "NWSheadline": [
+          "FLOOD ADVISORY FOR THE UPSTREAM RELEASE OF REMAINS IN EFFECT UNTIL FURTHER NOTICE"
+        ],
+        "BLOCKCHANNEL": [
+          "EAS",
+          "NWEM",
+          "CMAS"
+        ],
+        "VTEC": [
+          "/O.CON.KABQ.FL.Y.0020.000000T0000Z-000000T0000Z/"
+        ],
+        "expiredReferences": [
+          "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.911fc395c029d6e55c0392479a508ebd6af3bcde.001.1,2026-12-19T07:56:00-07:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.237262ff7c8ae847981cb28764ce11bb6eaaa121.001.1,2026-12-18T07:50:00-07:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.81bdf48f457b43e7a94a41e3d0a962caf14f27b2.001.1,2026-12-17T13:07:00-07:00"
+        ]
+      },
+      "scope": "Public",
+      "code": "IPAWSv1.0",
+      "language": "en-US",
+      "web": "http://www.weather.gov",
+      "eventCode": {
+        "SAME": [
+          "NWS"
+        ],
+        "NationalWeatherService": [
+          "FLY"
+        ]
+      }
+    }
+  },
+  "alert_test": {
+    "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0-KEEPALIVE-35314",
+    "type": "Feature",
+    "geometry": null,
+    "properties": {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0-KEEPALIVE-35314",
+      "@type": "wx:Alert",
+      "id": "urn:oid:2.49.0.1.840.0-KEEPALIVE-35314",
+      "areaDesc": "Montgomery",
+      "geocode": {
+        "SAME": [
+          "024031"
+        ],
+        "UGC": [
+          "MDC031"
+        ]
+      },
+      "affectedZones": [
+        "https://api.weather.gov/zones/county/MDC031"
+      ],
+      "references": [],
+      "sent": "2026-12-21T00:23:32+00:00",
+      "effective": "2026-12-21T00:23:32+00:00",
+      "onset": null,
+      "expires": "2026-12-21T00:33:32+00:00",
+      "ends": null,
+      "status": "Test",
+      "messageType": "Alert",
+      "category": "Met",
+      "severity": "Unknown",
+      "certainty": "Unknown",
+      "urgency": "Unknown",
+      "event": "Test Message",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "senderName": "NWS",
+      "headline": null,
+      "description": "Monitoring message only. Please disregard.",
+      "instruction": "Monitoring message only. Please disregard.",
+      "response": "None",
+      "note": "This is only a test for monitoring of vital dissemination systems.",
+      "parameters": {
+        "AWIPSidentifier": [
+          "KEPWBC"
+        ],
+        "WMOidentifier": [
+          "NZUS91 KWBC 210023"
+        ],
+        "BLOCKCHANNEL": [
+          "CMAS",
+          "EAS",
+          "NWEM"
+        ]
+      },
+      "scope": "Public",
+      "code": "IPAWSv1.0",
+      "language": "en-US",
+      "web": "http://www.weather.gov",
+      "eventCode": {
+        "SAME": [
+          "NWS"
+        ],
+        "NationalWeatherService": [
+          "TST"
+        ]
+      }
+    }
+  }
+}
