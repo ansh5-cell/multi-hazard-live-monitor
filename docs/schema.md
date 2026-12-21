@@ -14,6 +14,7 @@ Approved 2026-12-20. Every source is normalized into this shape before it reache
 | event_time | timestamptz | When it happened. Used for all time windows. |
 | updated_at | timestamptz | When the SOURCE last revised it. Decides which version is newer. |
 | ingested_at | timestamptz | When OUR pipeline first saw it. Never changes after insert. |
+| ends_at | timestamptz | When the hazard stops being in effect (added in Phase 3). NULL for earthquakes. |
 | status | text | `active` (first version), `updated` (revised), `cancelled` (retracted) |
 | region | text | US state or "Outside US" (Phase 5) |
 | raw_payload | json | The original source record, unchanged |
@@ -53,7 +54,51 @@ updated, or coordinates.
 Observed in a real sample (2026-12-20, 204 events): magnitudes 0.15 to 5.8, 152
 `automatic` and 52 `reviewed`, one event revised 23 hours after it happened.
 
-## Known limitation
+## Weather alerts (NWS)
+
+Feed: `https://api.weather.gov/alerts/active`, polled every 60 seconds with a
+User-Agent containing a contact email (NWS requires it).
+
+| Common field | NWS field | Notes |
+|---|---|---|
+| event_id | first alert of the chain's `id` | prefixed with `nws:`; updates inherit it (see below) |
+| severity | `severity` | Extreme 5, Severe 4, Moderate 3, Minor 2, Unknown 1 |
+| title | `event` + `areaDesc` | e.g. "Freeze Watch - Kofa", cut to 200 characters |
+| latitude / longitude | polygon center, else average of zone centers | 98% of alerts have no geometry |
+| event_time | `sent` of the FIRST alert in the chain | updates do not move the event in time |
+| updated_at | `sent` of this message | later message = newer version |
+| ends_at | `ends`, else `expires` | |
+| status | `messageType`, VTEC action | Cancel, or VTEC CAN/EXP/UPG -> `cancelled` |
+
+**Update chains.** NWS never edits an alert: an update is a new alert with a new id
+whose `references` list points at the alert(s) it replaces, and the replaced alert
+disappears from the feed. The processor keeps `nws_alert_lineage` (alert id -> our
+event_id). An update whose referenced alert is known joins that event; otherwise it
+starts a new one (for example when the original was sent before we started).
+
+**Why not the VTEC code as the id?** One VTEC event is often split into many alerts,
+one per group of zones (a real Freeze Watch was sent as 12 alerts at once). Using
+VTEC as the id would make those 12 overwrite each other. VTEC is used as the Kafka
+key instead, so a whole chain stays in one partition, in order.
+
+**Zone locations.** Each zone is fetched once from `/zones/{type}/{id}` and its
+center stored in `nws_zones`. Unknown zones (404) are cached as "no shape" and
+skipped. Temporary NWS errors stop the processor without committing the offset,
+so the alert is retried after restart.
+
+Skipped: any `status` other than `Actual` (test messages, exercises).
+
+Observed in a real sample (2026-12-21, 793 alerts): 332 updates, 775 without
+geometry, 990 distinct zones, half of the alerts marine.
+
+## Known limitations
+
+- Averaging zone centers is wrong for zones on both sides of the 180th meridian
+  (far western Alaska). Rare.
+- An alert that simply expires (drops out of the feed without a Cancel message) keeps
+  its last status; use `ends_at` to tell whether it is still in effect.
+
+## Known limitation (earthquakes)
 
 USGS removes retracted events from summary feeds instead of always marking them
 `deleted`, so a retraction can show up as an event that simply stops appearing.

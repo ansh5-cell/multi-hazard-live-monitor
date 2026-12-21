@@ -85,3 +85,25 @@ They go to `hazards.dead_letter` with a reason so they can be investigated.
 **Internal vs. external addresses in Docker.** Inside Docker, services reach each other
 by service name (`redpanda:9092`, `postgres:5432`). Scripts on your Mac use
 `localhost:19092` and `localhost:5433`.
+
+## Phase 3: Weather alerts
+
+**Event identity vs. message identity.** An NWS update is a new message with a new id.
+Our "event" is the whole chain of messages about one hazard, so we follow each message's
+`references` back to the event it belongs to and remember the mapping in a lineage table.
+
+**Choosing a partition key for ordering.** Kafka only orders messages inside one
+partition. Keying alerts by their own id would scatter an alert and its update across
+partitions, so the update could be processed first. Keying by the VTEC event code keeps
+the chain together and in order.
+
+**Lookup cache.** Most alerts only name zones. Fetching a zone's shape on every alert
+would hammer the NWS API, so each zone is fetched once and its center is stored in Postgres.
+
+**Dependency injection (simple version).** The weather normalizer needs two database
+lookups, but it receives them as plain function arguments. In production we pass real
+database functions; in tests we pass tiny fakes. The normalizer stays easy to test.
+
+**Retry vs. dead-letter.** A broken record goes to the dead-letter topic. A temporary
+outage (NWS unreachable) is different: we stop without committing the offset so the
+same message is retried later, instead of throwing good data away.

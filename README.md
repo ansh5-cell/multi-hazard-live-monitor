@@ -4,19 +4,20 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 2 of 11 complete. Live USGS earthquakes flow from a poller through
-> Redpanda to a processor that normalizes them, deduplicates them, tracks revisions, and
-> stores them in Postgres.
+> **Status:** Phase 3 of 11 complete. Live USGS earthquakes and NWS weather alerts flow
+> through Redpanda to a processor that normalizes them, deduplicates them, follows
+> alert update and cancellation chains, keeps revision history, and stores them in Postgres.
 
 ## Architecture (so far)
 
 ```
-USGS feed ──► usgs-poller ──► raw.earthquakes ──► processor ──► hazards.normalized
- (every 60s)   (publishes new           │            │  └──────► hazards.dead_letter
-               or revised only)         │            ▼
-                                        │        Postgres: raw_events (bronze)
-                                        │                  hazard_events (one row per event)
-                                        │                  hazard_event_history (every version)
+USGS feed ──► usgs-poller ──► raw.earthquakes ────┐
+NWS alerts ─► nws-poller ───► raw.weather_alerts ─┴─► processor ──► hazards.normalized
+ (every 60s)                                              │  └──────► hazards.dead_letter
+                                                          ▼
+                    Postgres: raw_events (bronze), hazard_events (one row per event),
+                              hazard_event_history (every version),
+                              nws_alert_lineage (alert chains), nws_zones (zone centers)
 ```
 
 Planned end state:
@@ -36,6 +37,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `console` | Web UI to browse topics and messages | http://localhost:8080 |
 | `postgres` | The warehouse database | `localhost:5433` |
 | `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
+| `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
 ## Topics
@@ -66,7 +68,7 @@ docker compose up -d --build         # --build rebuilds our Python image after c
 docker compose ps                    # redpanda and postgres should say "healthy"
 
 # 3. Watch earthquakes flow in (Ctrl + C stops watching, not the services)
-docker compose logs -f usgs-poller processor
+docker compose logs -f usgs-poller nws-poller processor
 
 # 4. Run the tests (the database tests need the containers running)
 pytest
@@ -102,6 +104,10 @@ tests/        pytest tests
   current state is easy to query, and every revision is preserved.
 - **Poll the past-day feed, publish only changes:** catches late revisions and recovers
   from downtime on its own, without flooding the raw topic.
+- **NWS update chains via `references`, not VTEC:** one VTEC event is split into many
+  zone segments, so VTEC is only the Kafka key (keeps a chain ordered in one partition).
+- **Zone centers cached in Postgres:** 98% of alerts have no coordinates; each zone is
+  fetched from the NWS API once.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 
