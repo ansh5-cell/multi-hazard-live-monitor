@@ -4,13 +4,14 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 7 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> **Status:** Phase 8 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
 > FIRMS wildfire detections flow through Redpanda to a processor that normalizes them,
 > checks every event against a data contract (bad ones go to a dead-letter topic with the
 > reason), deduplicates them, follows alert update and cancellation chains, keeps revision
 > history, tags each with its US state, and stores them in Postgres. Rolling 1h / 6h / 24h
 > counts per region, a data quality report, and cluster alerts (several hazard types close
-> together in place and time) sit on top.
+> together in place and time) sit on top, and a star schema (`fact_hazard_events` with date,
+> region, and hazard type dimensions) is loaded every 5 minutes for analytics SQL.
 
 ## Architecture (so far)
 
@@ -25,6 +26,7 @@ FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │      
                   region_activity view (1h/6h/24h) ◄── region-counts snapshots every minute
                   quality_log (outcome of every message) ──► quality_report.md
                   cluster_alerts + cluster_members ◄──────────────────────────────────────────────────┘
+                  star schema: fact_hazard_events + dim_date, dim_region, dim_hazard_type ◄── star-loader every 5 min
 ```
 
 Planned end state:
@@ -47,6 +49,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
 | `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
 | `cluster-detector` | Reads `hazards.normalized` and raises alerts when 3+ events (severity 2+) of 2+ hazard types are within 50 km and 6 h | `docker compose logs -f cluster-detector` |
+| `star-loader` | Copies new or changed events into the star schema every 5 minutes | `docker compose logs -f star-loader` |
 | `region-counts` | Saves a snapshot of 1h / 6h / 24h counts per region every minute | `docker compose logs -f region-counts` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
@@ -95,7 +98,10 @@ python -m processor.quality_report
 # 6. Cluster alerts (may be empty on a quiet day)
 docker exec postgres psql -U hazards -d hazards -c "select cluster_id, status, region, event_count, hazard_types, first_event_time from cluster_status order by last_event_time desc limit 10"
 
-# 7. Run the tests (the database tests need the containers running)
+# 7. Analytics on the star schema (any file in sql/analytics/)
+docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
+
+# 8. Run the tests (the database tests need the containers running)
 pytest
 ```
 
@@ -108,7 +114,8 @@ common/       shared settings and Kafka helpers
 producers/    one poller per data source (Phase 1: hello_producer.py)
 processor/    the consumer that normalizes, validates, dedups, enriches
 db/init/      SQL that Postgres runs the first time it starts
-scripts/      helper scripts (topic creation)
+scripts/      helper scripts (topic creation, cluster rebuild)
+sql/analytics/  example analytics queries on the star schema
 docs/         concepts, schema, severity mapping, design decisions
 samples/      real API responses saved for inspection
 reference_data/  downloaded Census boundary files (git-ignored)
@@ -150,6 +157,10 @@ tests/        pytest tests
   and windows use each event's own time so late arrivals still join the right cluster.
   Only severity 2+ events count: the first run on real data showed unfelt micro-quakes
   plus one big weather alert producing dozens of meaningless clusters.
+- **Star schema for analytics:** one fact row per event (latest version; every version is
+  in the history table), with date, region, and hazard type dimensions and surrogate keys.
+  Loaded incrementally with a high-water mark plus a 5-minute lookback, as upserts, so
+  re-running a load is harmless and nothing committed late is missed.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 

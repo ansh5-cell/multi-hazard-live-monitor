@@ -211,3 +211,31 @@ clusters in minutes, most made of quakes too small to feel. A rule that is corre
 data can still be noisy on real data; a minimum severity fixed it. Settings live in `.env`,
 and `scripts/rebuild_clusters.sh` re-runs detection from the start of the topic.
 
+## Phase 8: Star schema
+
+**Operational vs. analytical tables.** `hazard_events` is shaped for the pipeline (fast
+upserts by id). Analysts want to slice by day, state, and hazard type, so we copy the data
+into a shape built for that.
+
+**Fact and dimension tables.** A fact row records something that happened and holds the
+numbers (measures) you add up or average. Dimension rows describe the who / what / where /
+when you filter and group by. Facts in the middle, dimensions around it: a star.
+
+**Grain.** The exact meaning of one fact row. Ours: one hazard event, latest version.
+Mixing grains (some rows per event, some per version) is the classic way to double count.
+
+**Surrogate keys.** Small integer ids made by the warehouse (region_key 5) instead of the
+source's text (CA). Joins are faster and the warehouse does not break if a source renames
+something. dim_date uses a readable key (20261221) on purpose, a common convention.
+
+**Degenerate dimension.** A describing value kept in the fact table because it would be a
+one-column dimension on its own (here, the NWS alert name).
+
+**Slowly changing dimensions.** Type 1 overwrites the old value; Type 2 adds a new row per
+version with valid-from / valid-to dates. Our fact rows are Type 1 because the history
+table already keeps every version.
+
+**Incremental load and high-water mark.** Remember how far the last load got and copy only
+what changed since. The lookback overlap covers rows that were committed a little after
+their timestamp; loading them twice is harmless because every write is an upsert.
+

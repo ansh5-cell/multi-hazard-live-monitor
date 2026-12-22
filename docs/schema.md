@@ -191,6 +191,30 @@ A cluster is at least `CLUSTER_MIN_EVENTS` (3) events of at least
   `closes_at`), `cluster_members` (cluster_id, event_id). View `cluster_status` adds
   `open`/`closed` (closed once `closes_at`, last event + window, has passed).
 
+## Star schema (Phase 8)
+
+```
+                 dim_date
+                    |
+   dim_region -- fact_hazard_events -- dim_hazard_type
+```
+
+- **Grain:** one row per hazard event, in its latest version (Type 1: an update overwrites
+  the row). Every version is in `hazard_event_history`.
+- **fact_hazard_events:** keys `date_key` (UTC day, like 20261221), `region_key`,
+  `hazard_type_key`; `alert_name` (NWS event name, a degenerate dimension); measures
+  `severity`, `magnitude` (quakes), `fire_power_mw` (fires), `duration_hours` (alerts),
+  `revision_count`, `is_cancelled`, `in_cluster`; plus `event_time`, `event_hour_utc`,
+  latitude/longitude.
+- **dim_date:** every day 2000-2035 with year, quarter, month, day of week, is_weekend.
+- **dim_region:** 56 Census states and territories plus Marine, Outside US, Unknown, with
+  full name, type, and Census region (Northeast, Midwest, South, West).
+- **dim_hazard_type:** earthquake, weather_alert, wildfire with source and description.
+- **Loading:** `processor/star_loader.py` every `STAR_LOAD_INTERVAL_SECONDS` (300). It
+  reloads events written, or added to a cluster, since its last run (minus a 5-minute
+  lookback) and saves the new mark in `star_load_state` in the same transaction.
+- **Queries:** `sql/analytics/`.
+
 ## Known limitations
 
 - Averaging zone centers is wrong for zones on both sides of the 180th meridian
