@@ -16,7 +16,7 @@ Approved 2026-12-20. Every source is normalized into this shape before it reache
 | ingested_at | timestamptz | When OUR pipeline first saw it. Never changes after insert. |
 | ends_at | timestamptz | When the hazard stops being in effect (added in Phase 3). NULL for earthquakes. |
 | status | text | `active` (first version), `updated` (revised), `cancelled` (retracted) |
-| region | text | US state or "Outside US" (Phase 5) |
+| region | text | 2-letter state code (incl. DC, PR, GU, VI, AS, MP), `Marine`, or `Outside US` |
 | raw_payload | json | The original source record, unchanged |
 
 ## Earthquakes (USGS)
@@ -123,6 +123,26 @@ Skipped (counted): low-confidence detections (VIIRS `l`, MODIS below 30).
 
 Each row is one detection (a 375 m hot pixel from one satellite pass), so one real fire
 usually appears as several events. Grouping them is left to cluster detection (Phase 7).
+
+## Regions (all sources)
+
+Tagged offline in the processor with the Census cartographic boundary file
+`cb_2024_us_state_500k.zip` (1:500,000 detail, 56 states and territories) and a
+geopandas spatial index:
+
+1. NWS alert whose UGC zone codes are ALL marine (`ANZ`, `PZZ`, `PKZ`, `GMZ`, Great Lakes
+   `L?Z`, ...) -> `Marine`
+2. Point inside a state polygon -> that state's code
+3. Otherwise -> `Outside US` (Canada, Mexico, open ocean)
+
+Known tradeoff: a point just off the coast (a quake 2 km offshore) is `Outside US`.
+
+## Rolling windows
+
+`region_activity` (a view) counts events per region and hazard type whose `event_time`
+is within the last 1, 6 and 24 hours. Deleted earthquakes are excluded; cancelled or
+expired weather alerts still count. `region_counts` stores a snapshot of the view every
+minute (one row per minute, region, and hazard type; 7 days kept).
 
 ## Known limitations
 

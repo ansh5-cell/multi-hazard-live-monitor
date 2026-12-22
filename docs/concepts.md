@@ -126,3 +126,31 @@ the poller replaces the key with *** before printing anything.
 
 **Configuration over code.** The satellite is a setting (`FIRMS_SOURCE`), because satellite
 feeds go down and get retired; switching should not need a code change.
+
+## Phase 5: Regions and rolling windows
+
+**Point-in-polygon.** A state is a polygon; tagging an event means asking which polygon
+contains its point. **A spatial index** (an R-tree) first narrows 56 states down to the one
+or two whose bounding box contains the point, so each lookup is fast.
+
+**Enrichment.** Adding information the source did not send (here, the region) as the event
+passes through the processor, before it is stored.
+
+**Backfill.** Events stored before a new field existed are updated once, at startup, so old
+and new data look the same. It only touches rows where the field is still empty, so it is
+safe to rerun.
+
+**Event time vs. processing time.** Windows count by when an event happened, not when it
+reached us. Otherwise a fire seen at 2 PM but delivered at 5 PM would be counted in the
+wrong hour.
+
+**Lateness tolerance and watermarks.** Streaming engines keep window counts in memory and
+must eventually close a window; events arriving after that "watermark" are dropped. We
+recompute windows from Postgres on every query, so a late event is counted correctly
+whenever it arrives. Our effective tolerance is the largest window (24 hours), which covers
+FIRMS delivery delays (about 3 hours) and USGS revisions (up to about a day). The cost of
+this choice is recomputing on every read, which is trivial at a few thousand events a day;
+at millions per day we would switch to incremental counts (for example Spark or Flink).
+
+**View vs. snapshot table.** A view is always current but has no memory. The snapshot table
+remembers what the counts were each minute, which is what a "trend over time" chart needs.

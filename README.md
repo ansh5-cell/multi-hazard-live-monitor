@@ -4,8 +4,9 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 4 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
-> FIRMS wildfire detections flow through Redpanda to a processor that normalizes them, deduplicates them, follows
+> **Status:** Phase 5 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> FIRMS wildfire detections are tagged with their US state and counted in rolling
+> 1h / 6h / 24h windows. They flow through Redpanda to a processor that normalizes them, deduplicates them, follows
 > alert update and cancellation chains, keeps revision history, and stores them in Postgres.
 
 ## Architecture (so far)
@@ -17,7 +18,8 @@ FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │    �
 (polled every 60s / 60s / 5 min)                           ▼
         Postgres: raw_events (bronze), hazard_events (one row per event),
                   hazard_event_history (every version),
-                  nws_alert_lineage (alert chains), nws_zones (zone centers)
+                  nws_alert_lineage (alert chains), nws_zones (zone centers),
+                  region_activity view (1h/6h/24h) ◄── region-counts snapshots every minute
 ```
 
 Planned end state:
@@ -39,6 +41,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
 | `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
 | `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
+| `region-counts` | Saves a snapshot of 1h / 6h / 24h counts per region every minute | `docker compose logs -f region-counts` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
 ## Topics
@@ -57,7 +60,11 @@ is turned off so a typo in a topic name fails loudly.
 
 Prerequisites: Docker Desktop, Python 3.11+, a free NASA FIRMS MAP_KEY
 (https://firms.modaps.eosdis.nasa.gov/api/map_key/), and an email for the NWS User-Agent.
-Put both in `.env`.
+Put both in `.env`. Also download the Census state boundaries (git-ignored, about 3 MB):
+
+```bash
+curl -L "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_500k.zip" -o reference_data/cb_2024_us_state_500k.zip
+```
 
 ```bash
 # 1. One-time setup
@@ -73,7 +80,10 @@ docker compose ps                    # redpanda and postgres should say "healthy
 # 3. Watch earthquakes flow in (Ctrl + C stops watching, not the services)
 docker compose logs -f usgs-poller nws-poller firms-poller processor
 
-# 4. Run the tests (the database tests need the containers running)
+# 4. Most active regions right now
+docker exec postgres psql -U hazards -d hazards -c "select * from region_activity order by events_24h desc limit 10"
+
+# 5. Run the tests (the database tests need the containers running)
 pytest
 ```
 
@@ -113,6 +123,9 @@ tests/        pytest tests
   fetched from the NWS API once.
 - **FIRMS ids built from satellite + time + position:** the CSV has no id, so a natural key
   makes repeated downloads dedup cleanly.
+- **Regions tagged offline** with Census boundaries and a spatial index, not a geocoding API.
+- **Rolling windows as a SQL view on event_time:** always correct for late data, no
+  watermark logic; a snapshot table keeps history for charts.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 
