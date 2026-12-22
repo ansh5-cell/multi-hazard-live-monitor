@@ -16,3 +16,5 @@ geopandas==1.2.1
 pyogrio==0.12.1
 pandas==3.1.2
 pyproj==3.8.0
+# Data contract: declares the rules every normalized event must pass (Phase 6)
+pandera==0.37.1
