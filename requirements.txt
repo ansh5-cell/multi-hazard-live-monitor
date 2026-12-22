@@ -10,3 +10,9 @@ pytest==9.2.0
 requests==2.34.2
 # Geometry math (polygon centers now, point-in-state lookups in Phase 5)
 shapely==2.2.0
+# Read the Census state boundary file and find which state a point is in.
+# pyogrio is pinned to 0.12.1 because 0.13.0 has no Python 3.14 wheels yet.
+geopandas==1.2.1
+pyogrio==0.12.1
+pandas==3.1.2
+pyproj==3.8.0

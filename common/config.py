@@ -71,6 +71,13 @@ def firms_map_key():
     return get_setting("FIRMS_MAP_KEY")
 
 
+# --- Region tagging ---
+# Census cartographic boundary file for US states (downloaded, not committed)
+STATE_BOUNDARY_FILE = get_setting(
+    "STATE_BOUNDARY_FILE", "reference_data/cb_2024_us_state_500k.zip"
+)
+
+
 def postgres_connection_string():
     """Build the connection string that psycopg uses to log in to Postgres."""
     return (
