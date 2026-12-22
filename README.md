@@ -1,187 +1,169 @@
 # Multi-Hazard Live Monitor
 
-A streaming data platform that ingests three live public hazard feeds (USGS earthquakes,
-National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
-cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
+[![tests](https://github.com/ansh5-cell/multi-hazard-live-monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/ansh5-cell/multi-hazard-live-monitor/actions/workflows/tests.yml)
 
-> **Status:** Phase 10 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
-> FIRMS wildfire detections flow through Redpanda to a processor that normalizes them,
-> checks every event against a data contract (bad ones go to a dead-letter topic with the
-> reason), deduplicates them, follows alert update and cancellation chains, keeps revision
-> history, tags each with its US state, and stores them in Postgres. Rolling 1h / 6h / 24h
-> counts per region, a data quality report, and cluster alerts (several hazard types close
-> together in place and time) sit on top, and a star schema (`fact_hazard_events` with date,
-> region, and hazard type dimensions) is loaded every 5 minutes for analytics SQL.
-> A Streamlit dashboard at http://localhost:8501 shows it all live: map, clusters, trends, and data quality.
-> A reliability test kills the processor, stops Postgres, and restarts Redpanda mid-stream, then proves
-> 0 events lost and 0 stored twice ([results](docs/reliability.md)).
+A real-time data platform that streams **earthquakes** (USGS), **weather alerts** (National
+Weather Service), and **satellite wildfire detections** (NASA FIRMS) through Kafka-compatible
+Redpanda. It cleans, deduplicates, validates, and enriches every event, stores it in a
+Postgres warehouse, flags places where different hazards pile up at once, and shows it all
+on a live map.
 
-## Architecture (so far)
+![Live dashboard: earthquakes (brown), weather alerts (blue), and fires (red) across North America](docs/images/dashboard_map.jpg)
 
+*The live map: about 2,200 events from one day. Fires cluster in the Southeast (winter farm
+and forest burns), earthquakes trace the California faults and the Alaska arc, and weather
+alerts line both coasts.*
+
+## What it does
+
+- **Ingests 3 live public feeds** with Python pollers that only publish new or changed items.
+- **Normalizes 3 very different formats** (GeoJSON, CAP alerts, satellite CSV) into one
+  event schema with a shared 1 to 5 severity scale.
+- **Handles real-world messiness:** duplicates, revisions, out-of-order and late updates,
+  alert update and cancellation chains, and alerts with no coordinates at all.
+- **Validates every event** against a data contract. Bad events go to a dead-letter topic
+  with every broken rule listed, and a quality report tracks pass rates and feed freshness.
+- **Tags each event with its US state** offline, using Census boundaries and a spatial index.
+- **Counts activity in rolling 1h / 6h / 24h windows** per region, by event time.
+- **Raises cluster alerts** when 3+ events of 2+ hazard types happen within 50 km and 6 hours.
+- **Loads a star schema** for analytics SQL, incrementally, every 5 minutes.
+- **Shows a live Streamlit dashboard:** map, cluster alerts, trends, and data quality.
+- **Proves its reliability:** a chaos test crashes parts of the system mid-stream and counts.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources
+        USGS[USGS earthquakes]
+        NWS[NWS weather alerts]
+        FIRMS[NASA FIRMS fires]
+    end
+    subgraph Redpanda["Redpanda (Kafka API)"]
+        RQ[raw.earthquakes]
+        RW[raw.weather_alerts]
+        RF[raw.wildfires]
+        N[hazards.normalized]
+        DLQ[hazards.dead_letter]
+    end
+    USGS --> P1[usgs-poller] --> RQ
+    NWS --> P2[nws-poller] --> RW
+    FIRMS --> P3[firms-poller] --> RF
+    RQ & RW & RF --> PROC[processor<br/>normalize, validate,<br/>dedup, tag region]
+    PROC --> N
+    PROC --> DLQ
+    PROC --> PG[(Postgres<br/>bronze, current state,<br/>history, quality log)]
+    N --> CD[cluster-detector] --> PG
+    PG --> RC[region-counts<br/>every minute] --> PG
+    PG --> SL[star-loader<br/>every 5 min] --> STAR[(star schema<br/>fact + 3 dimensions)]
+    PG --> DASH[Streamlit dashboard<br/>localhost:8501]
 ```
-USGS feed   ─► usgs-poller  ─► raw.earthquakes    ─┐                ┌─► hazards.normalized ─► cluster-detector
-NWS alerts  ─► nws-poller   ─► raw.weather_alerts ─┼─► processor ────┤                                │
-FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │         └─► hazards.dead_letter          │
-(polled every 60s / 60s / 5 min)                           ▼                                          ▼
-        Postgres: raw_events (bronze), hazard_events (one row per event),
-                  hazard_event_history (every version),
-                  nws_alert_lineage (alert chains), nws_zones (zone centers),
-                  region_activity view (1h/6h/24h) ◄── region-counts snapshots every minute
-                  quality_log (outcome of every message) ──► quality_report.md
-                  cluster_alerts + cluster_members ◄──────────────────────────────────────────────────┘
-                  star schema: fact_hazard_events + dim_date, dim_region, dim_hazard_type ◄── star-loader every 5 min
-                         │
-                         └──► dashboard (Streamlit, http://localhost:8501): live map, clusters, trends, quality
-```
 
-Planned end state:
+Eleven Docker services start with one command. Each topic has 3 partitions.
 
-```
-USGS poller ──► raw.earthquakes    ─┐
-NWS poller  ──► raw.weather_alerts ─┼─► processor ──► hazards.normalized ──► Postgres ──► Streamlit
-FIRMS poller──► raw.wildfires      ─┘       └──────► hazards.dead_letter (invalid events)
-```
+## Hard problems, and how they were solved
 
-## What runs in Docker
-
-| Service | What it is | How to reach it from your Mac |
+| Problem | Solution | Proof |
 |---|---|---|
-| `redpanda` | Kafka-compatible message broker | `localhost:19092` |
-| `create-topics` | One-shot helper that creates our topics, then exits | (no port) |
-| `console` | Web UI to browse topics and messages | http://localhost:8080 |
-| `postgres` | The warehouse database | `localhost:5433` |
-| `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
-| `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
-| `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
-| `cluster-detector` | Reads `hazards.normalized` and raises alerts when 3+ events (severity 2+) of 2+ hazard types are within 50 km and 6 h | `docker compose logs -f cluster-detector` |
-| `dashboard` | Streamlit dashboard: live map, cluster alerts, trends, data quality | http://localhost:8501 |
-| `star-loader` | Copies new or changed events into the star schema every 5 minutes | `docker compose logs -f star-loader` |
-| `region-counts` | Saves a snapshot of 1h / 6h / 24h counts per region every minute | `docker compose logs -f region-counts` |
-| `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
+| A crash between steps must not lose or double-count anything | Manual offset commits **after** the database commit, idempotent upserts, and bronze/quality rows keyed by Kafka position | Reliability test: 3 × `kill -9`, Postgres down 20 s, broker restart → **2,500 / 2,500 events stored, 0 stored twice** ([report](docs/reliability.md)) |
+| Sources revise events, and versions can arrive out of order | Upsert only if the source's `updated_at` is newer; every version goes to a history table | 200 deliberately reordered updates all ended on the newer version |
+| 98% of weather alerts have no coordinates | Locate each alert from its forecast zones, with zone centers cached in Postgres | Every stored alert has a location |
+| One weather event is split into many alert messages | Follow the CAP `references` chain to one event; key Kafka messages by VTEC so a chain stays in order | Alert → Update → Cancel ends as one row with revision 3 |
+| Satellite fire rows have no id | A natural key from satellite + time + position | Replaying the same 1,161 detections a second time inserted 0 new rows |
+| Bad data must never reach the warehouse | A pandera data contract (13 field rules, 2 cross-field rules); all failures are collected into one dead-letter reason | Quality report: 100% pass rate across all three live sources |
+| Late events must count in the right time window | Windows computed by **event time** from a SQL view, so there is no watermark to miss | A fire delivered 3 hours late still lands in the right hour and the right cluster |
+| A rule that works on test data can be noisy on real data | The first cluster run found 56 clusters, mostly from unfelt micro-quakes; added a minimum-severity setting | 56 noisy clusters → about 24 meaningful ones |
+| Recovery after a crash took 42 seconds | Found by the reliability test (Kafka's default consumer session timeout is 45 s); lowered it to 10 s | Back to work after a crash: **42 s → 7 s** |
 
-## Topics
+## Quickstart
 
-| Topic | Purpose |
-|---|---|
-| `hello.world` | Phase 1 smoke test |
-| `raw.earthquakes`, `raw.weather_alerts`, `raw.wildfires` | Raw JSON exactly as each source sent it |
-| `hazards.normalized` | Clean events in the common schema |
-| `hazards.dead_letter` | Events that failed validation, with the reason |
-
-Each topic has 3 partitions and 1 replica (one broker on a laptop). Automatic topic creation
-is turned off so a typo in a topic name fails loudly.
-
-## Running it
-
-Prerequisites: Docker Desktop, Python 3.11+, a free NASA FIRMS MAP_KEY
-(https://firms.modaps.eosdis.nasa.gov/api/map_key/), and an email for the NWS User-Agent.
-Put both in `.env`. Also download the Census state boundaries (git-ignored, about 3 MB):
+You need Docker Desktop, Python 3.11+, a free [NASA FIRMS MAP_KEY](https://firms.modaps.eosdis.nasa.gov/api/map_key/),
+and an email address for the NWS User-Agent.
 
 ```bash
+# 1. Settings (then put your MAP_KEY and email in .env; .env is never committed)
+cp .env.example .env
+
+# 2. US state boundaries for region tagging (about 3 MB, not committed)
 curl -L "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_500k.zip" -o reference_data/cb_2024_us_state_500k.zip
+
+# 3. Start everything
+docker compose up -d --build
 ```
+
+Then open **http://localhost:8501** for the dashboard and http://localhost:8080 for the
+Redpanda console. Stop everything with `docker compose down`, and add `-v` to also delete
+all stored data.
+
+### More things to run
 
 ```bash
-# 1. One-time setup
-cp .env.example .env                 # then edit .env if you want a different password
-python3 -m venv .venv                # create an isolated Python environment
-source .venv/bin/activate            # activate it (do this in every new Terminal window)
-pip install -r requirements.txt
+python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-# 2. Start the infrastructure
-docker compose up -d --build         # --build rebuilds our Python image after code changes
-docker compose ps                    # redpanda and postgres should say "healthy"
-
-# 3. Open the dashboard in your browser: http://localhost:8501
-
-# 3b. Or watch events flow in (Ctrl + C stops watching, not the services)
-docker compose logs -f usgs-poller nws-poller firms-poller processor
-
-# 4. Most active regions right now
-docker exec postgres psql -U hazards -d hazards -c "select * from region_activity order by events_24h desc limit 10"
-
-# 5. Data quality report for the last 24 hours (also saved to reports/quality_report.md)
-python -m processor.quality_report
-
-# 6. Cluster alerts (may be empty on a quiet day)
-docker exec postgres psql -U hazards -d hazards -c "select cluster_id, status, region, event_count, hazard_types, first_event_time from cluster_status order by last_event_time desc limit 10"
-
-# 7. Analytics on the star schema (any file in sql/analytics/)
+pytest                                    # 193 tests (database tests need the containers running)
+python -m processor.quality_report        # data quality report for the last 24 hours
+python -m tools.reliability_test          # crash things on purpose and count (about 2 minutes)
 docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
-
-# 8. Reliability test: crash things on purpose and count (about 2 to 4 minutes)
-python -m tools.reliability_test
-
-# 9. Run the tests (the database tests need the containers running)
-pytest
+sh scripts/rebuild_clusters.sh            # re-run cluster detection after changing CLUSTER_* settings
 ```
 
-Stop everything with `docker compose down`. Add `-v` to also delete all stored data.
+## Services
+
+| Service | What it does |
+|---|---|
+| `redpanda` | Kafka-compatible message broker (`localhost:19092`) |
+| `console` | Web UI for browsing topics and messages (http://localhost:8080) |
+| `postgres` | The warehouse (`localhost:5433`) |
+| `usgs-poller`, `nws-poller`, `firms-poller` | Fetch each source (every 60 s, 60 s, and 5 min) and publish new or changed items |
+| `processor` | Normalizes, validates, deduplicates, tags regions, and stores events |
+| `cluster-detector` | Reads `hazards.normalized` and raises multi-hazard cluster alerts |
+| `region-counts` | Saves 1h / 6h / 24h counts per region every minute |
+| `star-loader` | Incrementally loads the star schema every 5 minutes |
+| `dashboard` | Streamlit dashboard (http://localhost:8501) |
+| `create-topics` | One-shot helper that creates the topics and exits |
+
+## Tech stack
+
+Python 3.14 · Redpanda (Kafka API) via `confluent-kafka` · PostgreSQL 18 via `psycopg` ·
+pandera (data contract) · geopandas + shapely (spatial) · Streamlit + pydeck (dashboard) ·
+Docker Compose · pytest · GitHub Actions
 
 ## Project layout
 
 ```
-common/       shared settings and Kafka helpers
-producers/    one poller per data source (Phase 1: hello_producer.py)
-processor/    the consumer that normalizes, validates, dedups, enriches
-db/init/      SQL that Postgres runs the first time it starts
-scripts/      helper scripts (topic creation, cluster rebuild)
-sql/analytics/  example analytics queries on the star schema
-dashboard/    the Streamlit dashboard (app.py) and the queries it runs
-tools/        the reliability test
-docs/         concepts, schema, severity mapping, design decisions
-samples/      real API responses saved for inspection
-reference_data/  downloaded Census boundary files (git-ignored)
-reports/      generated quality reports (git-ignored)
-tests/        pytest tests
+common/          settings and Kafka helpers shared by every service
+producers/       one poller per data source
+processor/       normalize, validate, dedup, regions, clusters, quality report, star loader
+dashboard/       the Streamlit app and the queries it runs
+db/init/         the warehouse schema, one SQL file per phase
+sql/analytics/   example analytics queries on the star schema
+tools/           the reliability (chaos) test
+scripts/         topic creation and cluster rebuild
+samples/         real API responses saved while designing the schema
+tests/           pytest tests, with fixtures from real API responses
+docs/            design decisions, schema, concepts, reliability, demo script
 ```
 
-## Design decisions so far
+## Documentation
 
-- **Redpanda instead of Apache Kafka:** same Kafka protocol and client libraries, but a single
-  container with no ZooKeeper, which is simpler to run on a laptop.
-- **Manual offset commits:** the consumer commits its position only after a message is saved
-  to Postgres, so a crash can cause a re-read but never a skipped message (at-least-once).
-- **Idempotent writes:** `ON CONFLICT DO NOTHING` on a primary key makes re-reads harmless.
-  At-least-once delivery plus idempotent writes gives effectively-once results.
-- **Upsert with a version check:** one row per event; an update applies only if the
-  source's `updated_at` is newer, so duplicates and late out-of-order versions are ignored.
-- **Raw + current + history in one transaction:** raw data is kept for reprocessing,
-  current state is easy to query, and every revision is preserved.
-- **Poll the past-day feed, publish only changes:** catches late revisions and recovers
-  from downtime on its own, without flooding the raw topic.
-- **NWS update chains via `references`, not VTEC:** one VTEC event is split into many
-  zone segments, so VTEC is only the Kafka key (keeps a chain ordered in one partition).
-- **Zone centers cached in Postgres:** 98% of alerts have no coordinates; each zone is
-  fetched from the NWS API once.
-- **FIRMS ids built from satellite + time + position:** the CSV has no id, so a natural key
-  makes repeated downloads dedup cleanly.
-- **Regions tagged offline** with Census boundaries and a spatial index, not a geocoding API.
-- **Rolling windows as a SQL view on event_time:** always correct for late data, no
-  watermark logic; a snapshot table keeps history for charts.
-- **A data contract with pandera:** every normalized event is checked (required fields,
-  allowed values, coordinate and severity ranges, sensible timestamps, valid region) before
-  it is stored. All broken rules are collected into one dead-letter reason.
-- **Quality log keyed by Kafka position:** one row per message, written in the same
-  transaction as the event, so replays after a crash never double-count the report.
-- **Cluster detection as a separate consumer:** it reads `hazards.normalized` with its own
-  consumer group, so a bug there can never stop events from being stored. A new event joins
-  a nearby cluster instead of raising a second alert, membership rows make replays harmless,
-  and windows use each event's own time so late arrivals still join the right cluster.
-  Only severity 2+ events count: the first run on real data showed unfelt micro-quakes
-  plus one big weather alert producing dozens of meaningless clusters.
-- **Star schema for analytics:** one fact row per event (latest version; every version is
-  in the history table), with date, region, and hazard type dimensions and surrogate keys.
-  Loaded incrementally with a high-water mark plus a 5-minute lookback, as upserts, so
-  re-running a load is harmless and nothing committed late is missed.
-- **Dashboard reads the live tables, read-only:** it never touches Kafka or writes to
-  Postgres. Query results are cached for 60 seconds and each page refreshes itself, so many
-  browser tabs do not mean many database queries.
-- **Proven, not assumed:** the reliability test injects crashes and counts the results. It
-  found a 42-second stall after every crash (the default consumer session timeout); lowering
-  it to 10 seconds brought recovery to about 7 seconds. See [docs/reliability.md](docs/reliability.md).
-- **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
-  hiccup do not create duplicate messages in the topic.
+- [Design decisions](docs/design_decisions.md): every choice, and why it was made
+- [Schema and severity mapping](docs/schema.md): the common event schema, per-source
+  field mappings, data contract, clusters, and star schema
+- [Concepts](docs/concepts.md): plain-English explanations of every idea, phase by phase
+- [Reliability results](docs/reliability.md): the chaos test and what it found
+- [Demo script](docs/demo_script.md): a 5-minute walkthrough
 
-See [docs/schema.md](docs/schema.md) for the common schema and severity mapping, and
-[docs/concepts.md](docs/concepts.md) for plain-English explanations of each concept.
+## Known limitations
+
+- Weather alerts are drawn at the center of their zones, which can be tens of km from the
+  weather in a large zone.
+- Runs on one broker with one replica per topic: fine on a laptop, not highly available.
+- Rolling windows are recomputed on every query. That's trivial at a few thousand events a
+  day; at millions it would need incremental counts (for example Flink or Spark).
+- USGS sometimes removes a retracted earthquake from its feed instead of marking it deleted,
+  so the retraction is not seen.
+- Satellite fire detections include some industrial heat sources (for example gas flares).
+
+## Built by
+
+Ansh Codavalli, University of Illinois Urbana-Champaign. Released under the [MIT License](LICENSE).
