@@ -4,7 +4,7 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 9 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> **Status:** Phase 10 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
 > FIRMS wildfire detections flow through Redpanda to a processor that normalizes them,
 > checks every event against a data contract (bad ones go to a dead-letter topic with the
 > reason), deduplicates them, follows alert update and cancellation chains, keeps revision
@@ -13,6 +13,8 @@ cleans and enriches them, stores them in a Postgres warehouse, and shows a live 
 > together in place and time) sit on top, and a star schema (`fact_hazard_events` with date,
 > region, and hazard type dimensions) is loaded every 5 minutes for analytics SQL.
 > A Streamlit dashboard at http://localhost:8501 shows it all live: map, clusters, trends, and data quality.
+> A reliability test kills the processor, stops Postgres, and restarts Redpanda mid-stream, then proves
+> 0 events lost and 0 stored twice ([results](docs/reliability.md)).
 
 ## Architecture (so far)
 
@@ -107,7 +109,10 @@ docker exec postgres psql -U hazards -d hazards -c "select cluster_id, status, r
 # 7. Analytics on the star schema (any file in sql/analytics/)
 docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
 
-# 8. Run the tests (the database tests need the containers running)
+# 8. Reliability test: crash things on purpose and count (about 2 to 4 minutes)
+python -m tools.reliability_test
+
+# 9. Run the tests (the database tests need the containers running)
 pytest
 ```
 
@@ -123,6 +128,7 @@ db/init/      SQL that Postgres runs the first time it starts
 scripts/      helper scripts (topic creation, cluster rebuild)
 sql/analytics/  example analytics queries on the star schema
 dashboard/    the Streamlit dashboard (app.py) and the queries it runs
+tools/        the reliability test
 docs/         concepts, schema, severity mapping, design decisions
 samples/      real API responses saved for inspection
 reference_data/  downloaded Census boundary files (git-ignored)
@@ -171,6 +177,9 @@ tests/        pytest tests
 - **Dashboard reads the live tables, read-only:** it never touches Kafka or writes to
   Postgres. Query results are cached for 60 seconds and each page refreshes itself, so many
   browser tabs do not mean many database queries.
+- **Proven, not assumed:** the reliability test injects crashes and counts the results. It
+  found a 42-second stall after every crash (the default consumer session timeout); lowering
+  it to 10 seconds brought recovery to about 7 seconds. See [docs/reliability.md](docs/reliability.md).
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 

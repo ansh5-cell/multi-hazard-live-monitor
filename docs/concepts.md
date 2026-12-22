@@ -258,3 +258,23 @@ That is how each tab refreshes itself without reloading the browser.
 meters, clamped to a pixel range so dots stay visible when zoomed out and do not swallow a
 city when zoomed in.
 
+## Phase 10: Reliability
+
+**Chaos testing (fault injection).** Breaking parts of a system on purpose, in a controlled
+way, to see what really happens instead of what we hope happens.
+
+**Delivery guarantees.** At-most-once can lose messages. At-least-once can deliver some
+twice. Exactly-once means each message has its effect once. We get "effectively once" by
+combining at-least-once delivery with idempotent writes (a repeat changes nothing).
+
+**kill -9 (SIGKILL).** The harshest crash: the program gets no chance to clean up, commit,
+or say goodbye. It is what a power cut looks like to the rest of the system.
+
+**Consumer group session timeout.** The broker decides a consumer is dead when its
+heartbeats stop for `session.timeout.ms`. Until then its partitions are not reassigned.
+Too long means slow recovery after a crash; too short means a briefly slow consumer gets
+kicked out by mistake. We use 10 seconds with a heartbeat every 3.
+
+**Recovery time vs. catch-up time.** "Back to work" measures how fast the system notices
+and restarts; "backlog cleared" also includes how fast it processes what piled up.
+
