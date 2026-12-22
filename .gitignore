@@ -15,3 +15,5 @@ reference_data/*
 # Editor and OS clutter
 .vscode/
 .DS_Store
+reports/*
+!reports/.gitkeep
