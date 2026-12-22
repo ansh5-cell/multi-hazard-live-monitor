@@ -46,7 +46,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
 | `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
 | `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
-| `cluster-detector` | Reads `hazards.normalized` and raises alerts when 3+ events of 2+ hazard types are within 50 km and 6 h | `docker compose logs -f cluster-detector` |
+| `cluster-detector` | Reads `hazards.normalized` and raises alerts when 3+ events (severity 2+) of 2+ hazard types are within 50 km and 6 h | `docker compose logs -f cluster-detector` |
 | `region-counts` | Saves a snapshot of 1h / 6h / 24h counts per region every minute | `docker compose logs -f region-counts` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
@@ -148,6 +148,8 @@ tests/        pytest tests
   consumer group, so a bug there can never stop events from being stored. A new event joins
   a nearby cluster instead of raising a second alert, membership rows make replays harmless,
   and windows use each event's own time so late arrivals still join the right cluster.
+  Only severity 2+ events count: the first run on real data showed unfelt micro-quakes
+  plus one big weather alert producing dozens of meaningless clusters.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 

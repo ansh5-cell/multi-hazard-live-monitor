@@ -179,6 +179,10 @@ A cluster is at least `CLUSTER_MIN_EVENTS` (3) events of at least
   and fire detections are single moments. Two events are "close in time" if their periods
   are at most the window apart.
 - Cancelled events never count, and a member that is later cancelled drops out of the count.
+- Only events with severity >= `CLUSTER_MIN_SEVERITY` (2) count. Added after the first run on
+  real data: quakes under M2.5 (not felt, and California records dozens a day) plus one
+  large weather alert formed many meaningless clusters, one with 85 events.
+- After changing any `CLUSTER_*` setting, rebuild with `sh scripts/rebuild_clusters.sh`.
 - For each new event the detector: refreshes any cluster it already belongs to; otherwise
   joins the nearest cluster within the radius and time span; otherwise starts a new cluster
   if it and its neighbors meet the rule. After a cluster starts or grows, every event near

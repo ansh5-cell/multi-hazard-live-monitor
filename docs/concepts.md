@@ -206,3 +206,8 @@ swept in, so the same events produce the same cluster whatever order they arrive
 so the detector can see a message before its row is visible. It waits briefly (up to 5
 seconds) for the row to appear.
 
+**Tuning on real data.** The first version followed the rule exactly and produced 56
+clusters in minutes, most made of quakes too small to feel. A rule that is correct on test
+data can still be noisy on real data; a minimum severity fixed it. Settings live in `.env`,
+and `scripts/rebuild_clusters.sh` re-runs detection from the start of the topic.
+
