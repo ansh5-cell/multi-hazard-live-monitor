@@ -1,0 +1,51 @@
+# Runs every test on every push, against a real Postgres, so a broken change shows up
+# as a red X on GitHub instead of being discovered later.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+
+    # A throwaway Postgres just for the tests (same version as docker-compose.yml)
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hazards
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: hazards
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U hazards"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      POSTGRES_USER: hazards
+      POSTGRES_PASSWORD: ci_only_password
+      POSTGRES_DB: hazards
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5433"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download the US state boundaries (used by the region tests)
+        run: curl -fsSL "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_500k.zip" -o reference_data/cb_2024_us_state_500k.zip || echo "Census download failed; the region tests will be skipped"
+
+      - name: Run the tests
+        run: pytest -v
