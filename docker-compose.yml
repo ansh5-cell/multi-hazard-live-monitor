@@ -169,6 +169,24 @@ services:
         condition: service_started   # the processor creates the tables first
     restart: unless-stopped
 
+  cluster-detector:
+    build: .
+    container_name: cluster-detector
+    command: ["python", "-m", "processor.cluster_detector"]
+    env_file: .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      processor:
+        condition: service_started   # the processor creates the tables first
+    restart: unless-stopped
+
 # Named volumes live inside Docker and keep data between restarts.
 volumes:
   redpanda_data:
