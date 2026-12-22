@@ -180,3 +180,29 @@ is counted exactly once.
 **Freshness.** A pipeline can be "green" while a source has silently stopped sending. The
 report shows when each feed last delivered and flags one that has been quiet too long.
 
+## Phase 7: Cluster alerts
+
+**Fan-out (many consumers, one topic).** The processor writes `hazards.normalized` once;
+the cluster detector reads it with its own consumer group and its own bookmark. More
+consumers (the dashboard, a notifier) could read the same topic without changing anything.
+
+**Haversine distance.** The distance between two latitude/longitude points along the curve
+of the Earth. Plain subtraction of degrees is wrong because a degree of longitude shrinks
+toward the poles.
+
+**Bounding box, then exact check.** Postgres first finds events inside a rough box around
+the point (fast, uses an index); Python then measures the true distance only for those.
+
+**Event-time windows.** "Within 6 hours" compares when events happened, not when they
+arrived, so a fire detection delivered 3 hours late still joins the right cluster.
+
+**Merging instead of spamming.** A busy area would raise an alert per event. Instead, a new
+event near an existing cluster joins it, and one cluster grows.
+
+**Order independence.** After a cluster starts or grows, every event near its center is
+swept in, so the same events produce the same cluster whatever order they arrive in.
+
+**Read-your-writes race.** The processor sends to Kafka just before committing to Postgres,
+so the detector can see a message before its row is visible. It waits briefly (up to 5
+seconds) for the row to appear.
+

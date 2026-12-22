@@ -168,10 +168,32 @@ recorded in `quality_log`. `python -m processor.quality_report` summarizes it.
 The first outcome recorded for a message is kept; after changing the rules, empty
 `quality_log` before replaying if you want the report to reflect the new rules.
 
+## Cluster alerts (Phase 7)
+
+A cluster is at least `CLUSTER_MIN_EVENTS` (3) events of at least
+`CLUSTER_MIN_HAZARD_TYPES` (2) hazard types, within `CLUSTER_RADIUS_KM` (50) and
+`CLUSTER_WINDOW_HOURS` (6) of each other. All four are set in `.env`.
+
+- Location: an event's latitude/longitude (for weather alerts, the zone or polygon center).
+- Time: a weather alert counts for its whole period (issued until `ends_at`); earthquakes
+  and fire detections are single moments. Two events are "close in time" if their periods
+  are at most the window apart.
+- Cancelled events never count, and a member that is later cancelled drops out of the count.
+- For each new event the detector: refreshes any cluster it already belongs to; otherwise
+  joins the nearest cluster within the radius and time span; otherwise starts a new cluster
+  if it and its neighbors meet the rule. After a cluster starts or grows, every event near
+  its center and time span is added, so the result does not depend on arrival order.
+- Tables: `cluster_alerts` (center, region, time span, count, hazard types, max severity,
+  `closes_at`), `cluster_members` (cluster_id, event_id). View `cluster_status` adds
+  `open`/`closed` (closed once `closes_at`, last event + window, has passed).
+
 ## Known limitations
 
 - Averaging zone centers is wrong for zones on both sides of the 180th meridian
   (far western Alaska). Rare.
+- Large NWS zones make cluster distances approximate (the zone center can be tens of km
+  from where the weather is).
+- The cluster search box does not wrap around the 180th meridian (far western Alaska).
 - An alert that simply expires (drops out of the feed without a Cancel message) keeps
   its last status; use `ends_at` to tell whether it is still in effect.
 

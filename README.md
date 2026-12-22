@@ -4,25 +4,27 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 6 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> **Status:** Phase 7 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
 > FIRMS wildfire detections flow through Redpanda to a processor that normalizes them,
 > checks every event against a data contract (bad ones go to a dead-letter topic with the
 > reason), deduplicates them, follows alert update and cancellation chains, keeps revision
 > history, tags each with its US state, and stores them in Postgres. Rolling 1h / 6h / 24h
-> counts per region and a data quality report sit on top.
+> counts per region, a data quality report, and cluster alerts (several hazard types close
+> together in place and time) sit on top.
 
 ## Architecture (so far)
 
 ```
-USGS feed   ─► usgs-poller  ─► raw.earthquakes    ─┐
-NWS alerts  ─► nws-poller   ─► raw.weather_alerts ─┼─► processor ─► hazards.normalized
-FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │    └─► hazards.dead_letter
-(polled every 60s / 60s / 5 min)                           ▼
+USGS feed   ─► usgs-poller  ─► raw.earthquakes    ─┐                ┌─► hazards.normalized ─► cluster-detector
+NWS alerts  ─► nws-poller   ─► raw.weather_alerts ─┼─► processor ────┤                                │
+FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │         └─► hazards.dead_letter          │
+(polled every 60s / 60s / 5 min)                           ▼                                          ▼
         Postgres: raw_events (bronze), hazard_events (one row per event),
                   hazard_event_history (every version),
                   nws_alert_lineage (alert chains), nws_zones (zone centers),
                   region_activity view (1h/6h/24h) ◄── region-counts snapshots every minute
                   quality_log (outcome of every message) ──► quality_report.md
+                  cluster_alerts + cluster_members ◄──────────────────────────────────────────────────┘
 ```
 
 Planned end state:
@@ -44,6 +46,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
 | `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
 | `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
+| `cluster-detector` | Reads `hazards.normalized` and raises alerts when 3+ events of 2+ hazard types are within 50 km and 6 h | `docker compose logs -f cluster-detector` |
 | `region-counts` | Saves a snapshot of 1h / 6h / 24h counts per region every minute | `docker compose logs -f region-counts` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
@@ -89,7 +92,10 @@ docker exec postgres psql -U hazards -d hazards -c "select * from region_activit
 # 5. Data quality report for the last 24 hours (also saved to reports/quality_report.md)
 python -m processor.quality_report
 
-# 6. Run the tests (the database tests need the containers running)
+# 6. Cluster alerts (may be empty on a quiet day)
+docker exec postgres psql -U hazards -d hazards -c "select cluster_id, status, region, event_count, hazard_types, first_event_time from cluster_status order by last_event_time desc limit 10"
+
+# 7. Run the tests (the database tests need the containers running)
 pytest
 ```
 
@@ -138,6 +144,10 @@ tests/        pytest tests
   it is stored. All broken rules are collected into one dead-letter reason.
 - **Quality log keyed by Kafka position:** one row per message, written in the same
   transaction as the event, so replays after a crash never double-count the report.
+- **Cluster detection as a separate consumer:** it reads `hazards.normalized` with its own
+  consumer group, so a bug there can never stop events from being stored. A new event joins
+  a nearby cluster instead of raising a second alert, membership rows make replays harmless,
+  and windows use each event's own time so late arrivals still join the right cluster.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 
