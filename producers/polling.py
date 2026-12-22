@@ -89,7 +89,19 @@ def treat_sigterm_like_ctrl_c(signal_number, frame):
     raise KeyboardInterrupt
 
 
-def run_poller(name, producer, poll_once, interval_seconds):
+def hide_secrets(text, secrets):
+    """Replace each secret (like an API key inside a URL) with *** before logging.
+
+    Error messages from requests include the full URL, and the FIRMS key is part
+    of the URL. Logs get copied around, so secrets must never appear in them.
+    """
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
+def run_poller(name, producer, poll_once, interval_seconds, secrets_to_hide=()):
     """Call poll_once forever, every interval_seconds, until stopped.
 
     poll_once receives the previous last_seen_versions and returns the new one.
@@ -106,7 +118,7 @@ def run_poller(name, producer, poll_once, interval_seconds):
                 last_seen_versions = poll_once(producer, last_seen_versions)
             except requests.RequestException as error:
                 # Network problems are normal. Log, wait, try again next cycle.
-                print(f"{name}: could not fetch the feed: {error}")
+                print(f"{name}: could not fetch the feed: {hide_secrets(str(error), secrets_to_hide)}")
             time.sleep(interval_seconds)
     except KeyboardInterrupt:
         print(f"{name}: stopping.")

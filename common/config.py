@@ -49,6 +49,28 @@ NWS_API_BASE_URL = get_setting("NWS_API_BASE_URL", "https://api.weather.gov")
 POLL_INTERVAL_SECONDS = int(get_setting("POLL_INTERVAL_SECONDS", "60"))
 
 
+# --- NASA FIRMS (wildfires) ---
+# Which satellite to read. NOAA-21 VIIRS was the best current source when we
+# compared them (December 2026). Change it here without touching code.
+FIRMS_SOURCE = get_setting("FIRMS_SOURCE", "VIIRS_NOAA21_NRT")
+# west,south,east,north box covering North America (Alaska and Hawaii included)
+FIRMS_AREA = get_setting("FIRMS_AREA", "-170,18,-60,72")
+# Ask for 2 days so passes that arrive late around UTC midnight are not missed
+FIRMS_DAY_RANGE = int(get_setting("FIRMS_DAY_RANGE", "2"))
+# Satellite data only arrives a few times a day, so every 5 minutes is plenty
+FIRMS_POLL_INTERVAL_SECONDS = int(get_setting("FIRMS_POLL_INTERVAL_SECONDS", "300"))
+FIRMS_API_BASE_URL = get_setting("FIRMS_API_BASE_URL", "https://firms.modaps.eosdis.nasa.gov")
+
+
+def firms_map_key():
+    """Read the FIRMS key only when the wildfire poller needs it.
+
+    Reading it at import time would make every other service crash when the
+    key is missing, even though they never use it.
+    """
+    return get_setting("FIRMS_MAP_KEY")
+
+
 def postgres_connection_string():
     """Build the connection string that psycopg uses to log in to Postgres."""
     return (
