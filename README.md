@@ -4,7 +4,7 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 8 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> **Status:** Phase 9 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
 > FIRMS wildfire detections flow through Redpanda to a processor that normalizes them,
 > checks every event against a data contract (bad ones go to a dead-letter topic with the
 > reason), deduplicates them, follows alert update and cancellation chains, keeps revision
@@ -12,6 +12,7 @@ cleans and enriches them, stores them in a Postgres warehouse, and shows a live 
 > counts per region, a data quality report, and cluster alerts (several hazard types close
 > together in place and time) sit on top, and a star schema (`fact_hazard_events` with date,
 > region, and hazard type dimensions) is loaded every 5 minutes for analytics SQL.
+> A Streamlit dashboard at http://localhost:8501 shows it all live: map, clusters, trends, and data quality.
 
 ## Architecture (so far)
 
@@ -27,6 +28,8 @@ FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │      
                   quality_log (outcome of every message) ──► quality_report.md
                   cluster_alerts + cluster_members ◄──────────────────────────────────────────────────┘
                   star schema: fact_hazard_events + dim_date, dim_region, dim_hazard_type ◄── star-loader every 5 min
+                         │
+                         └──► dashboard (Streamlit, http://localhost:8501): live map, clusters, trends, quality
 ```
 
 Planned end state:
@@ -49,6 +52,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
 | `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
 | `cluster-detector` | Reads `hazards.normalized` and raises alerts when 3+ events (severity 2+) of 2+ hazard types are within 50 km and 6 h | `docker compose logs -f cluster-detector` |
+| `dashboard` | Streamlit dashboard: live map, cluster alerts, trends, data quality | http://localhost:8501 |
 | `star-loader` | Copies new or changed events into the star schema every 5 minutes | `docker compose logs -f star-loader` |
 | `region-counts` | Saves a snapshot of 1h / 6h / 24h counts per region every minute | `docker compose logs -f region-counts` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
@@ -86,7 +90,9 @@ pip install -r requirements.txt
 docker compose up -d --build         # --build rebuilds our Python image after code changes
 docker compose ps                    # redpanda and postgres should say "healthy"
 
-# 3. Watch earthquakes flow in (Ctrl + C stops watching, not the services)
+# 3. Open the dashboard in your browser: http://localhost:8501
+
+# 3b. Or watch events flow in (Ctrl + C stops watching, not the services)
 docker compose logs -f usgs-poller nws-poller firms-poller processor
 
 # 4. Most active regions right now
@@ -116,6 +122,7 @@ processor/    the consumer that normalizes, validates, dedups, enriches
 db/init/      SQL that Postgres runs the first time it starts
 scripts/      helper scripts (topic creation, cluster rebuild)
 sql/analytics/  example analytics queries on the star schema
+dashboard/    the Streamlit dashboard (app.py) and the queries it runs
 docs/         concepts, schema, severity mapping, design decisions
 samples/      real API responses saved for inspection
 reference_data/  downloaded Census boundary files (git-ignored)
@@ -161,6 +168,9 @@ tests/        pytest tests
   in the history table), with date, region, and hazard type dimensions and surrogate keys.
   Loaded incrementally with a high-water mark plus a 5-minute lookback, as upserts, so
   re-running a load is harmless and nothing committed late is missed.
+- **Dashboard reads the live tables, read-only:** it never touches Kafka or writes to
+  Postgres. Query results are cached for 60 seconds and each page refreshes itself, so many
+  browser tabs do not mean many database queries.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 

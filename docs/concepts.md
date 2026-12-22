@@ -239,3 +239,22 @@ table already keeps every version.
 what changed since. The lookback overlap covers rows that were committed a little after
 their timestamp; loading them twice is harmless because every write is an upsert.
 
+## Phase 9: Dashboard
+
+**Streamlit.** A Python library that turns a script into a web page: `st.metric`,
+`st.dataframe`, and `st.pydeck_chart` each draw one piece of the page.
+
+**The rerun model.** Every click reruns the whole script from the top. That is why data
+loading is wrapped in `st.cache_data(ttl=60)`: the second run within a minute reuses the
+result instead of querying Postgres again.
+
+**Fragments.** `st.fragment(run_every=60)` reruns just one part of the page on a timer.
+That is how each tab refreshes itself without reloading the browser.
+
+**Serving layer.** The part of a data platform that answers reads. Keeping it separate
+(read-only, no Kafka) means a dashboard bug can never damage the data.
+
+**Map layers (pydeck / deck.gl).** Data is drawn as layers on a base map. Dot radius is in
+meters, clamped to a pixel range so dots stay visible when zoomed out and do not swallow a
+city when zoomed in.
+
