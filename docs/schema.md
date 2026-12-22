@@ -144,6 +144,30 @@ is within the last 1, 6 and 24 hours. Deleted earthquakes are excluded; cancelle
 expired weather alerts still count. `region_counts` stores a snapshot of the view every
 minute (one row per minute, region, and hazard type; 7 days kept).
 
+## Data contract (Phase 6)
+
+Checked by `processor/quality.py` (pandera) after normalizing and region tagging, before
+anything is stored. An event that breaks any rule goes to `hazards.dead_letter` with every
+broken rule in its `reason`, and is not stored.
+
+| Field | Rule |
+|---|---|
+| event_id, title | present and not empty |
+| source | one of usgs, nws, firms |
+| hazard_type | one of earthquake, weather_alert, wildfire |
+| severity | whole number from 1 to 5 |
+| latitude / longitude | numbers in -90..90 / -180..180 |
+| event_time, updated_at, ingested_at | ISO timestamp with a timezone, after 2000, at most 1 hour in the future |
+| ends_at | empty, or a timestamp with a timezone that is not before event_time (may be in the future) |
+| updated_at | not before event_time |
+| status | one of active, updated, cancelled |
+| region | a state code from the Census file, Marine, or Outside US |
+
+Every message's outcome (inserted, updated, unchanged, skipped, dead_letter) and reason is
+recorded in `quality_log`. `python -m processor.quality_report` summarizes it.
+The first outcome recorded for a message is kept; after changing the rules, empty
+`quality_log` before replaying if you want the report to reflect the new rules.
+
 ## Known limitations
 
 - Averaging zone centers is wrong for zones on both sides of the 180th meridian

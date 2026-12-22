@@ -154,3 +154,29 @@ at millions per day we would switch to incremental counts (for example Spark or 
 
 **View vs. snapshot table.** A view is always current but has no memory. The snapshot table
 remembers what the counts were each minute, which is what a "trend over time" chart needs.
+
+## Phase 6: Data quality
+
+**Data contract.** A written-down promise about what every record looks like: which fields
+exist, their types, and their allowed values. Code downstream (the map, the cluster
+detector) can then trust the data instead of re-checking it everywhere.
+
+**pandera.** A library for declaring those rules on pandas tables. Each rule is a `Check`
+with its own error message. We validate one event at a time as a one-row table.
+
+**Lazy validation.** Normally validation stops at the first broken rule. Lazy validation
+runs every rule and collects all failures, so the dead-letter reason says everything that
+is wrong at once ("latitude must be between -90 and 90; severity must be between 1 and 5").
+
+**Skipped vs. dead-lettered.** Skipped messages are valid but not something we track
+(quarry blasts, test alerts, low-confidence fire pixels). Dead-lettered messages are broken
+or break the contract. Only dead letters count against the pass rate.
+
+**Exactly-once counting.** The processor may read a message twice after a crash. Each
+quality_log row is keyed by the message's Kafka position (topic, partition, offset) and
+written in the same transaction as the event, so a re-read adds nothing and every message
+is counted exactly once.
+
+**Freshness.** A pipeline can be "green" while a source has silently stopped sending. The
+report shows when each feed last delivered and flags one that has been quiet too long.
+

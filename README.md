@@ -4,10 +4,12 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 5 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
-> FIRMS wildfire detections are tagged with their US state and counted in rolling
-> 1h / 6h / 24h windows. They flow through Redpanda to a processor that normalizes them, deduplicates them, follows
-> alert update and cancellation chains, keeps revision history, and stores them in Postgres.
+> **Status:** Phase 6 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> FIRMS wildfire detections flow through Redpanda to a processor that normalizes them,
+> checks every event against a data contract (bad ones go to a dead-letter topic with the
+> reason), deduplicates them, follows alert update and cancellation chains, keeps revision
+> history, tags each with its US state, and stores them in Postgres. Rolling 1h / 6h / 24h
+> counts per region and a data quality report sit on top.
 
 ## Architecture (so far)
 
@@ -20,6 +22,7 @@ FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │    �
                   hazard_event_history (every version),
                   nws_alert_lineage (alert chains), nws_zones (zone centers),
                   region_activity view (1h/6h/24h) ◄── region-counts snapshots every minute
+                  quality_log (outcome of every message) ──► quality_report.md
 ```
 
 Planned end state:
@@ -83,7 +86,10 @@ docker compose logs -f usgs-poller nws-poller firms-poller processor
 # 4. Most active regions right now
 docker exec postgres psql -U hazards -d hazards -c "select * from region_activity order by events_24h desc limit 10"
 
-# 5. Run the tests (the database tests need the containers running)
+# 5. Data quality report for the last 24 hours (also saved to reports/quality_report.md)
+python -m processor.quality_report
+
+# 6. Run the tests (the database tests need the containers running)
 pytest
 ```
 
@@ -100,6 +106,7 @@ scripts/      helper scripts (topic creation)
 docs/         concepts, schema, severity mapping, design decisions
 samples/      real API responses saved for inspection
 reference_data/  downloaded Census boundary files (git-ignored)
+reports/      generated quality reports (git-ignored)
 tests/        pytest tests
 ```
 
@@ -126,6 +133,11 @@ tests/        pytest tests
 - **Regions tagged offline** with Census boundaries and a spatial index, not a geocoding API.
 - **Rolling windows as a SQL view on event_time:** always correct for late data, no
   watermark logic; a snapshot table keeps history for charts.
+- **A data contract with pandera:** every normalized event is checked (required fields,
+  allowed values, coordinate and severity ranges, sensible timestamps, valid region) before
+  it is stored. All broken rules are collected into one dead-letter reason.
+- **Quality log keyed by Kafka position:** one row per message, written in the same
+  transaction as the event, so replays after a crash never double-count the report.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 
