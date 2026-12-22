@@ -78,6 +78,15 @@ STATE_BOUNDARY_FILE = get_setting(
 )
 
 
+# --- Cluster alerts (Phase 7) ---
+# A cluster = at least MIN_EVENTS events of at least MIN_HAZARD_TYPES different
+# hazard types, all within RADIUS_KM of each other and WINDOW_HOURS of each other.
+CLUSTER_RADIUS_KM = float(get_setting("CLUSTER_RADIUS_KM", "50"))
+CLUSTER_WINDOW_HOURS = float(get_setting("CLUSTER_WINDOW_HOURS", "6"))
+CLUSTER_MIN_EVENTS = int(get_setting("CLUSTER_MIN_EVENTS", "3"))
+CLUSTER_MIN_HAZARD_TYPES = int(get_setting("CLUSTER_MIN_HAZARD_TYPES", "2"))
+
+
 def postgres_connection_string():
     """Build the connection string that psycopg uses to log in to Postgres."""
     return (
