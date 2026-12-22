@@ -11,14 +11,13 @@ cleans and enriches them, stores them in a Postgres warehouse, and shows a live 
 ## Architecture (so far)
 
 ```
-USGS feed ──► usgs-poller ──► raw.earthquakes ────┐
-NWS alerts ─► nws-poller ───► raw.weather_alerts ─┤
-FIRMS fires ► firms-poller ─► raw.wildfires ──────┴─► processor ──► hazards.normalized
- (60s / 60s / 5 min)                                            │  └──────► hazards.dead_letter
-                                                          ▼
-                    Postgres: raw_events (bronze), hazard_events (one row per event),
-                              hazard_event_history (every version),
-                              nws_alert_lineage (alert chains), nws_zones (zone centers)
+USGS feed   ─► usgs-poller  ─► raw.earthquakes    ─┐
+NWS alerts  ─► nws-poller   ─► raw.weather_alerts ─┼─► processor ─► hazards.normalized
+FIRMS fires ─► firms-poller ─► raw.wildfires      ─┘       │    └─► hazards.dead_letter
+(polled every 60s / 60s / 5 min)                           ▼
+        Postgres: raw_events (bronze), hazard_events (one row per event),
+                  hazard_event_history (every version),
+                  nws_alert_lineage (alert chains), nws_zones (zone centers)
 ```
 
 Planned end state:
