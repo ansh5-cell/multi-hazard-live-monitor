@@ -25,6 +25,7 @@ from common.topics import (
     HAZARDS_NORMALIZED,
     RAW_EARTHQUAKES,
     RAW_WEATHER_ALERTS,
+    RAW_WILDFIRES,
 )
 from processor.earthquakes import normalize_earthquake
 from processor.errors import InvalidEvent, SkipEvent
@@ -32,11 +33,12 @@ from processor.nws_lineage import find_chain, record_alert
 from processor.nws_zones import locate_zones
 from processor.warehouse import apply_schema, save_raw_event, upsert_hazard_event
 from processor.weather_alerts import normalize_weather_alert
+from processor.wildfires import normalize_wildfire
 
 GROUP_ID = "hazard-processor"
 
-# Every raw topic the processor reads. Phase 4 adds wildfires.
-RAW_TOPICS = [RAW_EARTHQUAKES, RAW_WEATHER_ALERTS]
+# Every raw topic the processor reads
+RAW_TOPICS = [RAW_EARTHQUAKES, RAW_WEATHER_ALERTS, RAW_WILDFIRES]
 
 # Print a running summary after this many messages
 SUMMARY_EVERY = 100
@@ -67,6 +69,8 @@ def normalize(topic, raw_message, connection):
             find_chain=lambda alert_ids: find_chain(connection, alert_ids),
             locate_zones=lambda zone_urls: locate_zones(connection, zone_urls),
         )
+    if topic == RAW_WILDFIRES:
+        return normalize_wildfire(raw_message)
     raise ValueError(f"no normalizer for topic {topic}")
 
 

@@ -1,0 +1,69 @@
+{
+  "note": "Real rows from the FIRMS area API on 2026-12-22 (VIIRS NOAA-21 and MODIS Aqua)",
+  "rows": {
+    "viirs_nominal": {
+      "latitude": "46.48893",
+      "longitude": "-81.03344",
+      "bright_ti4": "302.49",
+      "scan": "0.48",
+      "track": "0.64",
+      "acq_date": "2026-12-21",
+      "acq_time": "624",
+      "satellite": "N21",
+      "instrument": "VIIRS",
+      "confidence": "n",
+      "version": "2.0NRT",
+      "bright_ti5": "266.3",
+      "frp": "2.96",
+      "daynight": "N"
+    },
+    "viirs_high": {
+      "latitude": "18.01223",
+      "longitude": "-66.99469",
+      "bright_ti4": "367",
+      "scan": "0.38",
+      "track": "0.36",
+      "acq_date": "2026-12-21",
+      "acq_time": "1741",
+      "satellite": "N21",
+      "instrument": "VIIRS",
+      "confidence": "h",
+      "version": "2.0NRT",
+      "bright_ti5": "330.68",
+      "frp": "83.27",
+      "daynight": "D"
+    },
+    "viirs_low": {
+      "latitude": "31.92777",
+      "longitude": "-82.80103",
+      "bright_ti4": "355.72",
+      "scan": "0.43",
+      "track": "0.62",
+      "acq_date": "2026-12-21",
+      "acq_time": "1745",
+      "satellite": "N21",
+      "instrument": "VIIRS",
+      "confidence": "l",
+      "version": "2.0NRT",
+      "bright_ti5": "287.34",
+      "frp": "21.88",
+      "daynight": "D"
+    },
+    "modis_after_midnight": {
+      "latitude": "43.75023",
+      "longitude": "-122.821",
+      "brightness": "308.94",
+      "scan": "1.8",
+      "track": "1.32",
+      "acq_date": "2026-12-21",
+      "acq_time": "2",
+      "satellite": "Aqua",
+      "instrument": "MODIS",
+      "confidence": "76",
+      "version": "6.1NRT",
+      "bright_t31": "272.59",
+      "frp": "32.27",
+      "daynight": "D"
+    }
+  }
+}
