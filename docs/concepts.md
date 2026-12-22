@@ -107,3 +107,22 @@ database functions; in tests we pass tiny fakes. The normalizer stays easy to te
 **Retry vs. dead-letter.** A broken record goes to the dead-letter topic. A temporary
 outage (NWS unreachable) is different: we stop without committing the offset so the
 same message is retried later, instead of throwing good data away.
+
+## Phase 4: Wildfires
+
+**Natural keys.** When a source gives no id, build one from the fields that together make
+a record unique (satellite + time + exact position). The same record then always gets the
+same id, and the warehouse dedups it like any other source.
+
+**Overlapping windows.** The poller asks for 2 days of data every 5 minutes. Most of each
+download was already seen; that overlap is what makes late-arriving satellite passes safe,
+and dedup makes it cheap.
+
+**Polling interval matched to the source.** Satellites pass a few times a day, so polling
+every minute would waste requests against our 5,000-per-10-minutes limit.
+
+**Secrets in logs.** The FIRMS key is part of the URL, and error messages include URLs, so
+the poller replaces the key with *** before printing anything.
+
+**Configuration over code.** The satellite is a setting (`FIRMS_SOURCE`), because satellite
+feeds go down and get retired; switching should not need a code change.

@@ -4,16 +4,17 @@ A streaming data platform that ingests three live public hazard feeds (USGS eart
 National Weather Service alerts, and NASA FIRMS wildfires), normalizes them into one schema,
 cleans and enriches them, stores them in a Postgres warehouse, and shows a live map and alerts.
 
-> **Status:** Phase 3 of 11 complete. Live USGS earthquakes and NWS weather alerts flow
-> through Redpanda to a processor that normalizes them, deduplicates them, follows
+> **Status:** Phase 4 of 11 complete. Live USGS earthquakes, NWS weather alerts, and NASA
+> FIRMS wildfire detections flow through Redpanda to a processor that normalizes them, deduplicates them, follows
 > alert update and cancellation chains, keeps revision history, and stores them in Postgres.
 
 ## Architecture (so far)
 
 ```
 USGS feed ──► usgs-poller ──► raw.earthquakes ────┐
-NWS alerts ─► nws-poller ───► raw.weather_alerts ─┴─► processor ──► hazards.normalized
- (every 60s)                                              │  └──────► hazards.dead_letter
+NWS alerts ─► nws-poller ───► raw.weather_alerts ─┤
+FIRMS fires ► firms-poller ─► raw.wildfires ──────┴─► processor ──► hazards.normalized
+ (60s / 60s / 5 min)                                            │  └──────► hazards.dead_letter
                                                           ▼
                     Postgres: raw_events (bronze), hazard_events (one row per event),
                               hazard_event_history (every version),
@@ -38,6 +39,7 @@ FIRMS poller──► raw.wildfires      ─┘       └──────► h
 | `postgres` | The warehouse database | `localhost:5433` |
 | `usgs-poller` | Fetches USGS earthquakes every 60 seconds | `docker compose logs -f usgs-poller` |
 | `nws-poller` | Fetches active NWS weather alerts every 60 seconds | `docker compose logs -f nws-poller` |
+| `firms-poller` | Fetches NASA satellite fire detections every 5 minutes | `docker compose logs -f firms-poller` |
 | `processor` | Normalizes, dedups, upserts, publishes | `docker compose logs -f processor` |
 
 ## Topics
@@ -54,7 +56,9 @@ is turned off so a typo in a topic name fails loudly.
 
 ## Running it
 
-Prerequisites: Docker Desktop and Python 3.11+.
+Prerequisites: Docker Desktop, Python 3.11+, a free NASA FIRMS MAP_KEY
+(https://firms.modaps.eosdis.nasa.gov/api/map_key/), and an email for the NWS User-Agent.
+Put both in `.env`.
 
 ```bash
 # 1. One-time setup
@@ -68,7 +72,7 @@ docker compose up -d --build         # --build rebuilds our Python image after c
 docker compose ps                    # redpanda and postgres should say "healthy"
 
 # 3. Watch earthquakes flow in (Ctrl + C stops watching, not the services)
-docker compose logs -f usgs-poller nws-poller processor
+docker compose logs -f usgs-poller nws-poller firms-poller processor
 
 # 4. Run the tests (the database tests need the containers running)
 pytest
@@ -108,6 +112,8 @@ tests/        pytest tests
   zone segments, so VTEC is only the Kafka key (keeps a chain ordered in one partition).
 - **Zone centers cached in Postgres:** 98% of alerts have no coordinates; each zone is
   fetched from the NWS API once.
+- **FIRMS ids built from satellite + time + position:** the CSV has no id, so a natural key
+  makes repeated downloads dedup cleanly.
 - **Idempotent producer (`acks=all`, `enable.idempotence=true`):** retries after a network
   hiccup do not create duplicate messages in the topic.
 

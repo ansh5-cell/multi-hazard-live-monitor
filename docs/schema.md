@@ -91,6 +91,39 @@ Skipped: any `status` other than `Actual` (test messages, exercises).
 Observed in a real sample (2026-12-21, 793 alerts): 332 updates, 775 without
 geometry, 990 distinct zones, half of the alerts marine.
 
+## Wildfires (NASA FIRMS)
+
+Feed: FIRMS area API, CSV, `VIIRS_NOAA21_NRT` (configurable with `FIRMS_SOURCE`), box
+`-170,18,-60,72` (North America), last 2 days, polled every 5 minutes. When we compared
+satellites (2026-12-21), NOAA-21 returned 1,161 North American detections in a day,
+MODIS 419, NOAA-20 zero worldwide, and SNPP had stopped on Nov 2.
+
+| Common field | FIRMS field | Notes |
+|---|---|---|
+| event_id | built: `firms:` + satellite + time + latitude + longitude | rows have no id; coordinate text used as-is |
+| severity | `frp` (fire radiative power, MW) | our own cutoffs, below |
+| title | | "Fire detection, 83.27 MW (VIIRS N21)" |
+| latitude / longitude | `latitude` / `longitude` | |
+| event_time | `acq_date` + `acq_time` (UTC) | `acq_time` has no leading zeros: "2" means 00:02 |
+| updated_at | same as event_time | detections are never revised |
+| ends_at | NULL | |
+| status | always `active` | |
+
+Severity from FRP (no official scale; chosen from a real day's spread):
+
+| Severity | FRP (MW) | Count on 2026-12-21 |
+|---|---|---|
+| 1 | below 5 | 526 |
+| 2 | 5 to 19 | 437 |
+| 3 | 20 to 49 | 140 |
+| 4 | 50 to 99 | 43 |
+| 5 | 100 and up | 15 |
+
+Skipped (counted): low-confidence detections (VIIRS `l`, MODIS below 30).
+
+Each row is one detection (a 375 m hot pixel from one satellite pass), so one real fire
+usually appears as several events. Grouping them is left to cluster detection (Phase 7).
+
 ## Known limitations
 
 - Averaging zone centers is wrong for zones on both sides of the 180th meridian
