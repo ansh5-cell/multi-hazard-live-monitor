@@ -38,6 +38,15 @@ def make_consumer(group_id, topics):
         # Do not move the bookmark automatically. We commit only after a
         # message is fully processed, so a crash never skips a message.
         "enable.auto.commit": False,
+        # If a consumer dies without saying goodbye (kill -9, power loss), the
+        # broker only notices when its heartbeats stop for this long. Until
+        # then, its partitions are not handed to anyone, so nothing is read.
+        # The default is 45 seconds; the Phase 10 reliability test measured a
+        # 42-second pause after every crash. 10 seconds cuts that to about 10.
+        "session.timeout.ms": 10000,
+        # A heartbeat every 3 seconds, so a healthy consumer is never mistaken
+        # for a dead one (the rule of thumb is a third of the session timeout)
+        "heartbeat.interval.ms": 3000,
     }
     consumer = Consumer(settings)
     consumer.subscribe(topics)
