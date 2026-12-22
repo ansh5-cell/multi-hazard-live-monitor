@@ -31,6 +31,7 @@ from processor.earthquakes import normalize_earthquake
 from processor.errors import InvalidEvent, SkipEvent
 from processor.nws_lineage import find_chain, record_alert
 from processor.nws_zones import locate_zones
+from processor.quality import record_outcome, validate_event
 from processor.regions import RegionTagger
 from processor.warehouse import apply_schema, save_raw_event, upsert_hazard_event
 from processor.weather_alerts import normalize_weather_alert
@@ -99,28 +100,49 @@ def backfill_missing_regions(connection, tagger):
     return len(rows)
 
 
-def process_message(message, connection, producer, tagger):
-    """Handle one Kafka message. Returns a short outcome label for logging and counting."""
+# Which source each raw topic belongs to (used for the quality log)
+SOURCE_FOR_TOPIC = {
+    RAW_EARTHQUAKES: "usgs",
+    RAW_WEATHER_ALERTS: "nws",
+    RAW_WILDFIRES: "firms",
+}
+
+
+def send_to_dead_letter(message, producer, reason):
+    dead_letter = build_dead_letter(message, reason)
+    producer.produce(HAZARDS_DEAD_LETTER, key=message.key(), value=json.dumps(dead_letter))
+
+
+def handle_message(message, connection, producer, tagger):
+    """Do the work for one message. Returns (outcome, reason)."""
     try:
         raw_message = json.loads(message.value())
     except json.JSONDecodeError:
-        dead_letter = build_dead_letter(message, "value is not valid JSON")
-        producer.produce(HAZARDS_DEAD_LETTER, value=json.dumps(dead_letter))
-        return "dead_letter"
+        reason = "value is not valid JSON"
+        send_to_dead_letter(message, producer, reason)
+        return "dead_letter", reason
 
     save_raw_event(connection, message.topic(), message.partition(), message.offset(), raw_message)
 
     try:
         event = normalize(message.topic(), raw_message, connection)
-    except SkipEvent:
-        return "skipped"
+    except SkipEvent as reason:
+        return "skipped", str(reason)
     except InvalidEvent as error:
-        dead_letter = build_dead_letter(message, str(error))
-        producer.produce(HAZARDS_DEAD_LETTER, key=message.key(), value=json.dumps(dead_letter))
-        return "dead_letter"
+        send_to_dead_letter(message, producer, str(error))
+        return "dead_letter", str(error)
 
     # Enrichment: which state (or Marine / Outside US) is this event in?
     event["region"] = tagger.region_for_event(event)
+
+    # The data contract: check every rule before anything reaches the warehouse.
+    # All broken rules are joined into one reason, e.g.
+    # "latitude must be between -90 and 90; severity must be between 1 and 5"
+    problems = validate_event(event)
+    if problems:
+        reason = "; ".join(problems)
+        send_to_dead_letter(message, producer, reason)
+        return "dead_letter", reason
 
     outcome = upsert_hazard_event(connection, event)
     if message.topic() == RAW_WEATHER_ALERTS:
@@ -131,6 +153,22 @@ def process_message(message, connection, producer, tagger):
         # Only real changes go downstream, keyed by event_id so each event's
         # versions stay in order within one partition.
         producer.produce(HAZARDS_NORMALIZED, key=event["event_id"], value=json.dumps(event))
+    return outcome, None
+
+
+def process_message(message, connection, producer, tagger):
+    """Handle one Kafka message and log its outcome. Returns the outcome label."""
+    outcome, reason = handle_message(message, connection, producer, tagger)
+    # Same transaction as the event itself: both are saved, or neither is
+    record_outcome(
+        connection,
+        topic=message.topic(),
+        partition=message.partition(),
+        offset=message.offset(),
+        source=SOURCE_FOR_TOPIC.get(message.topic(), "unknown"),
+        outcome=outcome,
+        reason=reason,
+    )
     return outcome
 
 
