@@ -202,6 +202,23 @@ services:
         condition: service_started   # the processor creates the tables first
     restart: unless-stopped
 
+  dashboard:
+    build: .
+    container_name: dashboard
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false", "--client.toolbarMode=minimal"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    ports:
+      - "8501:8501"   # open http://localhost:8501 on your Mac
+    depends_on:
+      postgres:
+        condition: service_healthy
+      processor:
+        condition: service_started   # the processor creates the tables first
+    restart: unless-stopped
+
 # Named volumes live inside Docker and keep data between restarts.
 volumes:
   redpanda_data:

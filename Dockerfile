@@ -14,6 +14,7 @@ COPY common ./common
 COPY producers ./producers
 COPY processor ./processor
 COPY db ./db
+COPY dashboard ./dashboard
 
 # Print logs immediately instead of buffering them, so "docker compose logs" is live
 ENV PYTHONUNBUFFERED=1
