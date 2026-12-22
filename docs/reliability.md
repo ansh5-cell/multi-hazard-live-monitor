@@ -1,7 +1,8 @@
 # Reliability results
 
 `python -m tools.reliability_test` sends 3,000 marked test messages into the pipeline and
-breaks things while they are processed: it kills the processor with `kill -9` three times,
+breaks things while they are being processed (it waits until each batch is about a third
+done, so every failure lands mid-stream): it kills the processor with `kill -9` three times,
 stops Postgres for 20 seconds, and restarts Redpanda. Then it counts. The full report is
 written to `reports/reliability_report.md` on every run.
 
@@ -26,18 +27,18 @@ ended with exactly one row per event, because every write is idempotent.
 
 ## Latest run (in the development container)
 
-Run `1222082902` on 2026-12-22 08:30 UTC. Result: **PASS** (113 seconds in total).
+Run `1222084105` on 2026-12-22 08:42 UTC. Result: **PASS** (112 seconds in total).
 
 Sent 3,000 messages: 2,500 test earthquakes, 200 of them with a newer version sent first, and 300 exact duplicates.
 
 ## Failures injected
 
-| # | What we broke | Back to work after (s) | Backlog cleared after (s) |
-|---|---|---:|---:|
-| 1 | kill -9 the processor (1st time) | 7.2 | 18.5 |
-| 2 | kill -9 the processor (2nd time) | 7.2 | 19.5 |
-| 3 | stop Postgres for 20 s | 0.5 | 12.3 |
-| 4 | restart Redpanda, then kill -9 the processor (3rd time) | 7.2 | 9.8 |
+| # | What we broke | Unprocessed messages at that moment | Back to work after (s) | Backlog cleared after (s) |
+|---|---|---:|---:|---:|
+| 1 | kill -9 the processor (1st time) | 500 | 7.2 | 16.4 |
+| 2 | kill -9 the processor (2nd time) | 499 | 7.7 | 15.9 |
+| 3 | stop Postgres for 20 s | 499 | 2.1 | 11.3 |
+| 4 | restart Redpanda, then kill -9 the processor (3rd time) | 500 | 7.2 | 7.2 |
 
 Back to work: seconds from the end of the failure until the first new message was
 processed. Backlog cleared: until every message sent so far was processed, which
@@ -57,7 +58,7 @@ also depends on processing speed.
 
 ## Duplicates in the hazards.normalized topic
 
-2,501 messages about the test events reached `hazards.normalized` for 2,500 events (1 repeat).
+2,500 messages about the test events reached `hazards.normalized` for 2,500 events (0 repeats).
 
 Repeats are expected: if the processor is killed after sending to Kafka but before
 committing to Postgres, it re-reads the message after restarting and sends it again.

@@ -146,6 +146,7 @@ def stop_postgres():
 
 def restart_redpanda():
     print("💥 restarting Redpanda (the Kafka broker)")
+    print("   (lines like 'Disconnected' or 'Connection refused' are expected while it restarts)")
     docker("restart", "redpanda")
     time.sleep(10)
     docker("start", "processor")
@@ -190,6 +191,17 @@ QUALITY_ROWS_SQL = """
     WHERE r.source_event_id LIKE %(pattern)s
 """
 DEAD_LETTER_SQL = QUALITY_ROWS_SQL + " AND q.outcome = 'dead_letter'"
+
+
+def wait_until_partway(run_id, processed_before, batch_size, fraction=1 / 3, timeout=60):
+    """Wait until about a third of the batch is processed. Returns how many are still left."""
+    target = processed_before + int(batch_size * fraction)
+    deadline = time.time() + timeout
+    processed = count_query(RAW_SQL, run_id)
+    while processed < target and time.time() < deadline:
+        time.sleep(0.02)
+        processed = count_query(RAW_SQL, run_id)
+    return processed_before + batch_size - processed
 
 
 def wait_until_caught_up(run_id, expected_stored, expected_raw, started_at):
@@ -279,13 +291,13 @@ def build_report(run_id, checks, faults, normalized_count, expected, total_secon
         "",
         "## Failures injected",
         "",
-        "| # | What we broke | Back to work after (s) | Backlog cleared after (s) |",
-        "|---|---|---:|---:|",
+        "| # | What we broke | Unprocessed messages at that moment | Back to work after (s) | Backlog cleared after (s) |",
+        "|---|---|---:|---:|---:|",
     ]
-    for number, (name, (back_to_work, caught_up)) in enumerate(faults, start=1):
+    for number, (name, unprocessed, (back_to_work, caught_up)) in enumerate(faults, start=1):
         back = "never" if back_to_work is None else f"{back_to_work}"
         done = "did not catch up" if caught_up is None else f"{caught_up}"
-        lines.append(f"| {number} | {name} | {back} | {done} |")
+        lines.append(f"| {number} | {name} | {unprocessed} | {back} | {done} |")
     lines += [
         "",
         "Back to work: seconds from the end of the failure until the first new message was",
@@ -385,8 +397,10 @@ def main():
             raise SystemExit("Could not deliver the test messages to Redpanda. Is it running?")
         sent_so_far += len(batch)
         print(f"📨 sent {sent_so_far:,} / {len(messages):,} messages")
-        # Let the processor get partway through the batch, then break something
-        time.sleep(random.uniform(1.0, 3.0))
+        # Break something while the processor is partway through the batch, not
+        # after it has finished (a fast computer can finish 750 messages in a second)
+        unprocessed = wait_until_partway(run_id, sent_so_far - len(batch), len(batch))
+        print(f"   {unprocessed} messages still unprocessed when it broke")
         break_something()
         fault_ended = time.time()
         events_so_far = len({key for key, _ in messages[:sent_so_far]})
@@ -395,7 +409,7 @@ def main():
             print("❌ did not catch up")
         else:
             print(f"✅ back to work after {back_to_work} s, backlog cleared after {caught_up} s")
-        faults.append((fault_name, (back_to_work, caught_up)))
+        faults.append((fault_name, unprocessed, (back_to_work, caught_up)))
 
     print("Counting...")
     actual = {
