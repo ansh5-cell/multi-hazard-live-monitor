@@ -91,6 +91,11 @@ CLUSTER_MIN_HAZARD_TYPES = int(get_setting("CLUSTER_MIN_HAZARD_TYPES", "2"))
 CLUSTER_MIN_SEVERITY = int(get_setting("CLUSTER_MIN_SEVERITY", "2"))
 
 
+# --- Star schema (Phase 8) ---
+# How often the loader copies changed events into fact_hazard_events
+STAR_LOAD_INTERVAL_SECONDS = int(get_setting("STAR_LOAD_INTERVAL_SECONDS", "300"))
+
+
 def postgres_connection_string():
     """Build the connection string that psycopg uses to log in to Postgres."""
     return (
