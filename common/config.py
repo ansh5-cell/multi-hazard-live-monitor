@@ -85,6 +85,10 @@ CLUSTER_RADIUS_KM = float(get_setting("CLUSTER_RADIUS_KM", "50"))
 CLUSTER_WINDOW_HOURS = float(get_setting("CLUSTER_WINDOW_HOURS", "6"))
 CLUSTER_MIN_EVENTS = int(get_setting("CLUSTER_MIN_EVENTS", "3"))
 CLUSTER_MIN_HAZARD_TYPES = int(get_setting("CLUSTER_MIN_HAZARD_TYPES", "2"))
+# Only events at least this severe count. 2 leaves out quakes under M2.5 (not
+# felt), fire pixels under 5 MW, and alerts rated "Unknown", which on real data
+# formed many meaningless clusters (approved 2026-12-22).
+CLUSTER_MIN_SEVERITY = int(get_setting("CLUSTER_MIN_SEVERITY", "2"))
 
 
 def postgres_connection_string():

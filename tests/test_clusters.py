@@ -23,7 +23,7 @@ from processor.clusters import (
 )
 from processor.warehouse import apply_schema
 
-SETTINGS = ClusterSettings(radius_km=50, window_hours=6, min_events=3, min_hazard_types=2)
+SETTINGS = ClusterSettings(radius_km=50, window_hours=6, min_events=3, min_hazard_types=2, min_severity=2)
 NOON = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
 
 
@@ -236,3 +236,20 @@ def test_an_earlier_event_near_the_center_is_included(connection):
         )
     }
     assert "test:fire_west" in members
+
+
+def test_weak_events_do_not_count(connection):
+    # Two fires and a tiny quake nobody felt (severity 1): not a cluster
+    arrive(connection, make_event("fire1"))
+    arrive(connection, make_event("fire2"))
+    assert arrive(connection, make_event("tiny_quake", "earthquake", severity=1))[0] == "none"
+    # ...but a felt quake (severity 2) is
+    assert arrive(connection, make_event("felt_quake", "earthquake", severity=2))[0] == "new_cluster"
+
+
+def test_weak_neighbors_are_not_members(connection):
+    arrive(connection, make_event("weak_fire", severity=1))
+    arrive(connection, make_event("fire1"))
+    arrive(connection, make_event("fire2"))
+    _, cluster_id = arrive(connection, make_event("quake", "earthquake"))
+    assert cluster_row(connection, cluster_id)[0] == 3

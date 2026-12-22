@@ -17,6 +17,7 @@ import psycopg
 from common.config import (
     CLUSTER_MIN_EVENTS,
     CLUSTER_MIN_HAZARD_TYPES,
+    CLUSTER_MIN_SEVERITY,
     CLUSTER_RADIUS_KM,
     CLUSTER_WINDOW_HOURS,
     postgres_connection_string,
@@ -62,6 +63,7 @@ def main():
         window_hours=CLUSTER_WINDOW_HOURS,
         min_events=CLUSTER_MIN_EVENTS,
         min_hazard_types=CLUSTER_MIN_HAZARD_TYPES,
+        min_severity=CLUSTER_MIN_SEVERITY,
     )
     connection = psycopg.connect(postgres_connection_string())
     apply_schema(connection)

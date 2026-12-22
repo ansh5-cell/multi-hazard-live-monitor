@@ -17,7 +17,8 @@ EARTH_RADIUS_KM = 6371.0
 KM_PER_DEGREE_LATITUDE = 111.32
 
 ClusterSettings = namedtuple(
-    "ClusterSettings", ["radius_km", "window_hours", "min_events", "min_hazard_types"]
+    "ClusterSettings",
+    ["radius_km", "window_hours", "min_events", "min_hazard_types", "min_severity"],
 )
 
 
@@ -100,13 +101,19 @@ def meets_cluster_rule(events, settings):
 
 # --- database functions ---------------------------------------------------------
 
-# Cancelled events (deleted earthquakes, cancelled alerts) never count.
+def counts_toward_clusters(event, settings):
+    """Cancelled events and events below the minimum severity never count."""
+    return event["status"] != "cancelled" and event["severity"] >= settings.min_severity
+
+
+# Cancelled events (deleted earthquakes, cancelled alerts) and weak events never count.
 NEARBY_EVENTS_SQL = """
     SELECT event_id, hazard_type, latitude, longitude, event_time, ends_at
     FROM hazard_events
     WHERE latitude BETWEEN %(min_lat)s AND %(max_lat)s
       AND longitude BETWEEN %(min_lon)s AND %(max_lon)s
       AND status <> 'cancelled'
+      AND severity >= %(min_severity)s
       AND event_time <= %(latest)s
       AND coalesce(ends_at, event_time) >= %(earliest)s
 """
@@ -159,7 +166,9 @@ RECALCULATE_SQL = """
             max(e.severity)                              AS max_severity
         FROM cluster_members m
         JOIN hazard_events e ON e.event_id = m.event_id
-        WHERE m.cluster_id = %(cluster_id)s AND e.status <> 'cancelled'
+        WHERE m.cluster_id = %(cluster_id)s
+          AND e.status <> 'cancelled'
+          AND e.severity >= %(min_severity)s
     ) AS s
     WHERE c.cluster_id = %(cluster_id)s AND s.event_count > 0
     RETURNING c.event_count, c.hazard_types, c.region
@@ -178,6 +187,7 @@ def query_window(event, settings):
     return {
         "min_lat": min_lat, "max_lat": max_lat, "min_lon": min_lon, "max_lon": max_lon,
         "earliest": start - window, "latest": end + window,
+        "min_severity": settings.min_severity,
     }
 
 
@@ -204,7 +214,11 @@ def find_cluster_to_join(connection, event, settings):
 
 
 def recalculate(connection, cluster_id, settings):
-    params = {"cluster_id": cluster_id, "window_seconds": settings.window_hours * 3600}
+    params = {
+        "cluster_id": cluster_id,
+        "window_seconds": settings.window_hours * 3600,
+        "min_severity": settings.min_severity,
+    }
     return connection.execute(RECALCULATE_SQL, params).fetchone()
 
 
@@ -250,15 +264,16 @@ def handle_event(connection, event, settings):
     "new_cluster", "joined", "refreshed" (an existing member changed), or "none".
     """
     # 1. If this event is already in a cluster, its change (new severity,
-    #    cancellation) may change that cluster's numbers.
+    #    cancellation) may change that cluster's numbers. A member that is
+    #    cancelled or drops below the minimum severity stops being counted.
     already_in = [row[0] for row in connection.execute(CLUSTERS_OF_EVENT_SQL, (event["event_id"],))]
     for cluster_id in already_in:
         recalculate(connection, cluster_id, settings)
     if already_in:
         return "refreshed", already_in[0]
 
-    # 2. Cancelled events never start or join a cluster
-    if event["status"] == "cancelled":
+    # 2. Cancelled or weak events never start or join a cluster
+    if not counts_toward_clusters(event, settings):
         return "none", None
 
     # 3. Near a cluster that already exists? Join it instead of starting another.
