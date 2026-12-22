@@ -143,11 +143,30 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
+    volumes:
+      # The Census state boundaries live on your Mac (git-ignored), so we
+      # share the folder with the container instead of copying it into the image.
+      - ./reference_data:/app/reference_data:ro
     depends_on:
       create-topics:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
+    restart: unless-stopped
+
+  region-counts:
+    build: .
+    container_name: region-counts
+    command: ["python", "-m", "processor.region_counts"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      processor:
+        condition: service_started   # the processor creates the tables first
     restart: unless-stopped
 
 # Named volumes live inside Docker and keep data between restarts.

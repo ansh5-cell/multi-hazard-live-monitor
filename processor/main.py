@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 import psycopg
 
-from common.config import postgres_connection_string
+from common.config import STATE_BOUNDARY_FILE, postgres_connection_string
 from common.kafka_utils import make_consumer, make_producer
 from common.topics import (
     HAZARDS_DEAD_LETTER,
@@ -31,6 +31,7 @@ from processor.earthquakes import normalize_earthquake
 from processor.errors import InvalidEvent, SkipEvent
 from processor.nws_lineage import find_chain, record_alert
 from processor.nws_zones import locate_zones
+from processor.regions import RegionTagger
 from processor.warehouse import apply_schema, save_raw_event, upsert_hazard_event
 from processor.weather_alerts import normalize_weather_alert
 from processor.wildfires import normalize_wildfire
@@ -74,7 +75,31 @@ def normalize(topic, raw_message, connection):
     raise ValueError(f"no normalizer for topic {topic}")
 
 
-def process_message(message, connection, producer):
+# Events stored before Phase 5 have no region yet
+FIND_UNTAGGED_SQL = """
+    SELECT event_id, source, latitude, longitude, raw_payload
+    FROM hazard_events
+    WHERE region IS NULL
+"""
+SET_REGION_SQL = "UPDATE hazard_events SET region = %s WHERE event_id = %s"
+
+
+def backfill_missing_regions(connection, tagger):
+    """Give a region to every stored event that does not have one. Safe to rerun."""
+    rows = connection.execute(FIND_UNTAGGED_SQL).fetchall()
+    for event_id, source, latitude, longitude, raw_payload in rows:
+        event = {
+            "source": source,
+            "latitude": latitude,
+            "longitude": longitude,
+            "raw_payload": raw_payload,
+        }
+        connection.execute(SET_REGION_SQL, (tagger.region_for_event(event), event_id))
+    connection.commit()
+    return len(rows)
+
+
+def process_message(message, connection, producer, tagger):
     """Handle one Kafka message. Returns a short outcome label for logging and counting."""
     try:
         raw_message = json.loads(message.value())
@@ -93,6 +118,9 @@ def process_message(message, connection, producer):
         dead_letter = build_dead_letter(message, str(error))
         producer.produce(HAZARDS_DEAD_LETTER, key=message.key(), value=json.dumps(dead_letter))
         return "dead_letter"
+
+    # Enrichment: which state (or Marine / Outside US) is this event in?
+    event["region"] = tagger.region_for_event(event)
 
     outcome = upsert_hazard_event(connection, event)
     if message.topic() == RAW_WEATHER_ALERTS:
@@ -116,6 +144,10 @@ def main():
 
     connection = psycopg.connect(postgres_connection_string())
     apply_schema(connection)
+    tagger = RegionTagger(STATE_BOUNDARY_FILE)
+    backfilled = backfill_missing_regions(connection, tagger)
+    if backfilled:
+        print(f"Tagged {backfilled} stored events that had no region yet.")
     producer = make_producer(client_id="hazard-processor")
     consumer = make_consumer(group_id=GROUP_ID, topics=RAW_TOPICS)
     counts = Counter()
@@ -131,7 +163,7 @@ def main():
                 continue
 
             try:
-                outcome = process_message(message, connection, producer)
+                outcome = process_message(message, connection, producer, tagger)
                 # The ORDER of these three steps is what makes restarts safe:
                 # 1. flush: wait until Kafka has stored anything we produced
                 producer.flush(timeout=30)
