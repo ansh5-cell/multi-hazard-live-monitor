@@ -10,20 +10,10 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import pandera.pandas as pa
 
-from processor.regions import MARINE, OUTSIDE_US
+from common.hazards import HAZARD_TYPES, REGIONS
 
 SOURCES = ["usgs", "nws", "firms"]
-HAZARD_TYPES = ["earthquake", "weather_alert", "wildfire"]
 STATUSES = ["active", "updated", "cancelled"]
-
-# The 56 codes in the Census state file (50 states, DC, and 5 territories)
-STATE_CODES = [
-    "AK", "AL", "AR", "AS", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "GU", "HI",
-    "IA", "ID", "IL", "IN", "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MP",
-    "MS", "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "OH", "OK", "OR", "PA",
-    "PR", "RI", "SC", "SD", "TN", "TX", "UT", "VA", "VI", "VT", "WA", "WI", "WV", "WY",
-]
-REGIONS = STATE_CODES + [MARINE, OUTSIDE_US]
 
 EARLIEST_ALLOWED = datetime(2000, 1, 1, tzinfo=timezone.utc)
 # Clocks on different servers disagree a little; allow events up to 1 hour "ahead"

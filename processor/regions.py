@@ -9,8 +9,7 @@ from pathlib import Path
 import geopandas
 from shapely.geometry import Point
 
-OUTSIDE_US = "Outside US"
-MARINE = "Marine"
+from common.hazards import MARINE, OUTSIDE_US
 
 # NWS marine zone codes start with these 3 letters (coastal waters, Great Lakes,
 # offshore). Example: ANZ535 is the tidal Potomac River.
