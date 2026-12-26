@@ -219,6 +219,29 @@ services:
         condition: service_started   # the processor creates the tables first
     restart: unless-stopped
 
+  # ---------------------------------------------------------------
+  # The REST API: other programs ask for data by URL and get JSON.
+  # Try it at http://localhost:8000/docs
+  # ---------------------------------------------------------------
+  api:
+    build: .
+    container_name: api
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    ports:
+      # 127.0.0.1 means only this computer can reach it. The API has no login,
+      # so other devices on the same Wi-Fi should not be able to use it.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      processor:
+        condition: service_started   # the processor creates the tables first
+    restart: unless-stopped
+
 # Named volumes live inside Docker and keep data between restarts.
 volumes:
   redpanda_data:
