@@ -278,3 +278,33 @@ kicked out by mistake. We use 10 seconds with a heartbeat every 3.
 **Recovery time vs. catch-up time.** "Back to work" measures how fast the system notices
 and restarts; "backlog cleared" also includes how fast it processes what piled up.
 
+
+## Phase 12: The API
+
+**REST API.** A web service where each URL names some data (`/events`, `/clusters/active`)
+and a GET request returns it as JSON. The dashboard is for people; the API is for programs.
+
+**FastAPI and uvicorn.** FastAPI turns a Python function into an endpoint: the function's
+parameters become the URL's filters, and their types are checked for us. uvicorn is the web
+server that listens for requests and calls those functions.
+
+**Status codes.** 200 means OK, 404 means we do not have that event, 422 means the request
+itself is wrong (for example severity 9), and 503 means our database is down, so try later.
+Good codes let a program react correctly without reading the message.
+
+**Response model.** A class that lists exactly which fields an answer has. FastAPI checks
+every answer against it and builds the `/docs` page from it, so the docs cannot go stale.
+
+**Connection pool.** Logging in to Postgres takes time, so the API keeps a few connections
+open and lends one to each request. `check` tests a connection before lending it, which is
+how the API recovers by itself after a Postgres restart.
+
+**Dependency injection.** An endpoint says what it needs (`connection: Connection`) and
+FastAPI provides it. The tests use this to swap in a connection whose changes are undone.
+
+**Cursor pagination.** Each page ends with a bookmark to its last event, and the next page is
+"everything older than the bookmark". Page numbers would repeat events, because new ones keep
+arriving at the top.
+
+**SQL injection.** An attack that hides SQL inside an input. We always pass values as
+parameters, separately from the SQL text, so an input can never become a command.
