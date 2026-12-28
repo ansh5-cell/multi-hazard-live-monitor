@@ -1,0 +1,10 @@
+# Tells Grafana where its numbers come from
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus   # the charts refer to this name
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s   # how often Prometheus collects (see prometheus.yml)

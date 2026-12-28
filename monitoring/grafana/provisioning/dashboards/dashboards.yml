@@ -1,0 +1,7 @@
+# Tells Grafana to load every page (JSON file) in this folder
+apiVersion: 1
+providers:
+  - name: files
+    type: file
+    options:
+      path: /etc/grafana/dashboards
