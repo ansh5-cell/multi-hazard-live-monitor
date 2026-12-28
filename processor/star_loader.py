@@ -15,6 +15,7 @@ import time
 import psycopg
 
 from common.config import STAR_LOAD_INTERVAL_SECONDS, postgres_connection_string
+from common.metrics import LAST_SUCCESS, start_metrics_server
 from processor.warehouse import apply_schema
 
 LOADER_NAME = "fact_hazard_events"
@@ -127,10 +128,12 @@ def main():
         if once:
             print(f"Loaded {load_once(connection)} rows into fact_hazard_events.")
             return
+        start_metrics_server()
         print(f"Loading the star schema every {STAR_LOAD_INTERVAL_SECONDS} seconds. Ctrl + C to stop.")
         try:
             while True:
                 print(f"Loaded {load_once(connection)} new or changed rows into fact_hazard_events.")
+                LAST_SUCCESS.labels("star-loader").set_to_current_time()
                 time.sleep(STAR_LOAD_INTERVAL_SECONDS)
         except KeyboardInterrupt:
             print("Stopping.")

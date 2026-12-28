@@ -242,7 +242,27 @@ services:
         condition: service_started   # the processor creates the tables first
     restart: unless-stopped
 
+  # ---------------------------------------------------------------
+  # Prometheus: visits every service's metrics page every 15 seconds
+  # and stores the numbers. Open http://localhost:9090
+  # ---------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Delete measurements older than 15 days, so the disk does not fill up
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"   # only this computer can reach it (it has no login)
+    restart: unless-stopped
+
 # Named volumes live inside Docker and keep data between restarts.
 volumes:
   redpanda_data:
   postgres_data:
+  prometheus_data:

@@ -13,13 +13,17 @@ Run from the project root:  python -m processor.main
 
 import json
 import signal
+import time
 from collections import Counter
 from datetime import datetime, timezone
 
 import psycopg
+from prometheus_client import Counter as MetricCounter
+from prometheus_client import Histogram
 
 from common.config import STATE_BOUNDARY_FILE, postgres_connection_string
 from common.kafka_utils import make_consumer, make_producer
+from common.metrics import start_metrics_server
 from common.topics import (
     HAZARDS_DEAD_LETTER,
     HAZARDS_NORMALIZED,
@@ -41,6 +45,23 @@ GROUP_ID = "hazard-processor"
 
 # Every raw topic the processor reads
 RAW_TOPICS = [RAW_EARTHQUAKES, RAW_WEATHER_ALERTS, RAW_WILDFIRES]
+
+# Every outcome a message can have (the same list as the quality_log table)
+OUTCOMES = ["inserted", "updated", "unchanged", "skipped", "dead_letter"]
+
+PROCESSED = MetricCounter(
+    "hazard_messages_processed_total",
+    "Messages fully processed and saved",
+    ["source", "outcome"],
+)
+PROCESSING_SECONDS = Histogram(
+    "hazard_message_processing_seconds",
+    "Seconds to process one message, including saving it",
+    ["source"],
+    # Most messages take a few milliseconds. An alert in a zone we have never
+    # seen takes longer, because we ask the NWS for the zone's position.
+    buckets=[0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+)
 
 # Print a running summary after this many messages
 SUMMARY_EVERY = 100
@@ -172,6 +193,17 @@ def process_message(message, connection, producer, tagger):
     return outcome
 
 
+def start_counters_at_zero():
+    """Show every source and outcome from the start, as 0.
+
+    Otherwise the first dead letter would make its counter appear out of nowhere
+    at 1, and Prometheus could not see that as an increase.
+    """
+    for source in SOURCE_FOR_TOPIC.values():
+        for outcome in OUTCOMES:
+            PROCESSED.labels(source, outcome)
+
+
 def treat_sigterm_like_ctrl_c(signal_number, frame):
     """Docker stops containers with SIGTERM; handle it like Ctrl + C."""
     raise KeyboardInterrupt
@@ -179,6 +211,9 @@ def treat_sigterm_like_ctrl_c(signal_number, frame):
 
 def main():
     signal.signal(signal.SIGTERM, treat_sigterm_like_ctrl_c)
+
+    start_metrics_server()
+    start_counters_at_zero()
 
     connection = psycopg.connect(postgres_connection_string())
     apply_schema(connection)
@@ -200,6 +235,7 @@ def main():
                 print(f"Kafka error: {message.error()}")
                 continue
 
+            started = time.perf_counter()
             try:
                 outcome = process_message(message, connection, producer, tagger)
                 # The ORDER of these three steps is what makes restarts safe:
@@ -216,6 +252,11 @@ def main():
 
             # 3. only now move the Kafka bookmark past this message
             consumer.commit(message=message, asynchronous=False)
+
+            # Counted last, so a message that failed and is read again counts once
+            source = SOURCE_FOR_TOPIC[message.topic()]
+            PROCESSED.labels(source, outcome).inc()
+            PROCESSING_SECONDS.labels(source).observe(time.perf_counter() - started)
 
             counts[outcome] += 1
             if outcome in ("inserted", "updated"):

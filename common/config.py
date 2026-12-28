@@ -96,6 +96,12 @@ CLUSTER_MIN_SEVERITY = int(get_setting("CLUSTER_MIN_SEVERITY", "2"))
 STAR_LOAD_INTERVAL_SECONDS = int(get_setting("STAR_LOAD_INTERVAL_SECONDS", "300"))
 
 
+# --- Metrics (Phase 13) ---
+# Every service shows its metrics on this port. They can all use the same number
+# because each Docker container has its own set of ports.
+METRICS_PORT = int(get_setting("METRICS_PORT", "9100"))
+
+
 def postgres_connection_string():
     """Build the connection string that psycopg uses to log in to Postgres."""
     return (

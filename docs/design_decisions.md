@@ -50,6 +50,13 @@ Each choice, and why it was made. Plain-English background for every term is in
   uses time plus id, because fires from one satellite pass share the same time.
 - **Unknown states are an error, not an empty list:** an empty answer to a typo would look
   like "nothing is happening there".
+- **Lag comes from the broker, not the consumer:** a dead consumer cannot report how far
+  behind it is. Redpanda measures it, so the number keeps growing when the processor is down.
+- **Metrics can never stop the pipeline:** if a service cannot open its metrics port, it
+  prints a warning and keeps working.
+- **Quality log and metrics both count outcomes, on purpose:** the quality log is exact and
+  permanent (same transaction as the event). Metrics are live and cheap, but start from 0
+  when a service restarts, so they are for speed and trends, not for exact totals.
 - **Proven, not assumed:** the reliability test injects crashes and counts the results. It
   found a 42-second stall after every crash (the default consumer session timeout); lowering
   it to 10 seconds brought recovery to about 7 seconds. See [reliability.md](reliability.md).

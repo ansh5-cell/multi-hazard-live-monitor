@@ -27,7 +27,7 @@ from common.config import (
 from common.firms import detection_id
 from common.kafka_utils import make_producer
 from common.topics import RAW_WILDFIRES
-from producers.polling import find_new_or_changed, publish, remember_published, run_poller
+from producers.polling import PollFailed, find_new_or_changed, publish, remember_published, run_poller
 
 # A detection never changes, but FIRMS may replace a preliminary "URT" row with
 # a final "NRT" one. Watching "version" lets that replacement through to the
@@ -78,14 +78,12 @@ def main():
         try:
             records = fetch_detections(map_key)
         except ValueError as error:
-            # Not a network problem (for example a bad key): log it and keep going
-            print(f"firms: {error}")
-            return last_seen_versions
+            # Not a network problem (for example a bad key)
+            raise PollFailed(str(error))
 
         to_publish = find_new_or_changed(records, last_seen_versions, VERSION_FIELD)
         if not publish(producer, RAW_WILDFIRES, "firms", to_publish):
-            print("firms: some messages were not delivered; will retry next poll.")
-            return last_seen_versions
+            raise PollFailed("some messages were not delivered; will retry next poll")
 
         print(f"firms: {len(records)} detections in window; published {len(to_publish)} new.")
         return remember_published(records, VERSION_FIELD)

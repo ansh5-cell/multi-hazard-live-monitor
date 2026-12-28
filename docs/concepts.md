@@ -308,3 +308,34 @@ arriving at the top.
 
 **SQL injection.** An attack that hides SQL inside an input. We always pass values as
 parameters, separately from the SQL text, so an input can never become a command.
+
+## Phase 13: Metrics
+
+**Observability.** Being able to tell what a running system is doing from the outside. The
+quality report says whether the DATA is good; metrics say whether the SYSTEM is healthy.
+
+**Prometheus and the pull model.** Each service shows its numbers on a small `/metrics`
+page. Prometheus visits (scrapes) every page every 15 seconds and stores the numbers with
+the time. Because Prometheus does the asking, a dead service is noticed: it does not answer,
+and `up` becomes 0.
+
+**Counter, gauge, histogram.** A counter only goes up (messages processed). A gauge goes up
+and down (time of the last success, lag). A histogram counts how many measurements were
+under each limit, so we can ask "how fast were 95% of messages?"
+
+**rate().** Turns a counter into "per second". It also handles restarts: a counter that drops
+to 0 is understood as a restart, not as negative work.
+
+**p95 (95th percentile).** 95% of messages were at least this fast. An average can look
+fine while some messages are very slow; the p95 shows them.
+
+**Labels and cardinality.** A label splits a metric, for example by source. Every different
+value is stored as its own series, so labels need few possible values. That is why the API
+records `/events/{event_id}` and never the actual id.
+
+**Consumer lag.** The newest message's position minus the consumer's bookmark: how many
+messages are waiting. Steady or falling is fine. Growing without stopping means the consumer
+is too slow or dead.
+
+**Running is not the same as working.** A poller can be up while every download fails. So
+each repeating task also records when it last succeeded.

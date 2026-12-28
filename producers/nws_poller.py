@@ -16,6 +16,7 @@ from common.config import HTTP_USER_AGENT, NWS_ALERTS_URL, POLL_INTERVAL_SECONDS
 from common.kafka_utils import make_producer
 from common.topics import RAW_WEATHER_ALERTS
 from producers.polling import (
+    PollFailed,
     fetch_json,
     find_new_or_changed,
     publish,
@@ -56,8 +57,7 @@ def poll_once(producer, last_seen_versions):
 
     to_publish = find_new_or_changed(features, last_seen_versions, VERSION_FIELD)
     if not publish(producer, RAW_WEATHER_ALERTS, "nws", to_publish, key_for=partition_key):
-        print("nws: some messages were not delivered; will retry next poll.")
-        return last_seen_versions
+        raise PollFailed("some messages were not delivered; will retry next poll")
 
     print(f"nws: {len(features)} active alerts; published {len(to_publish)} new.")
     return remember_published(features, VERSION_FIELD)
