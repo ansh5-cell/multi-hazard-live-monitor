@@ -47,5 +47,10 @@ jobs:
       - name: Download the US state boundaries (used by the region tests)
         run: curl -fsSL "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_500k.zip" -o reference_data/cb_2024_us_state_500k.zip || echo "Census download failed; the region tests will be skipped"
 
+      - name: Check the alert rules (which alert fires, and when)
+        run: |
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.17.0 check config /m/prometheus.yml
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.17.0 test rules /m/alerts_test.yml
+
       - name: Run the tests
         run: pytest -v

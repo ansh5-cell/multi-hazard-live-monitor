@@ -1,0 +1,65 @@
+# When Prometheus should raise an alert. It checks every rule every 15 seconds.
+#
+# "expr" is the problem, "for" is how long it must last before the alert fires.
+# Until then the alert is "pending". The wait filters out short, harmless blips.
+# See alerts at http://localhost:9090/alerts or on the Grafana page.
+# monitoring/alerts_test.yml proves when each alert fires and when it stays quiet.
+
+groups:
+  - name: pipeline-health
+    rules:
+      - alert: ServiceDown
+        # up is recorded by Prometheus itself: 0 when a service does not answer
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} is not answering"
+          action: "Run: docker compose ps -a, then docker compose logs for that service"
+
+      - alert: ConsumerLagHigh
+        # Pollers resend their whole feed after a restart, so the lag often jumps
+        # for a short time. Only a backlog that lasts is a problem.
+        expr: redpanda_kafka_consumer_group_lag_sum > 100
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.redpanda_group }} has {{ $value }} messages waiting"
+          action: "Check that the consumer is running, and whether its processing time went up"
+
+      - alert: TaskStalled
+        # A service can be up while its work keeps failing. Every repeating task
+        # runs at least every 5 minutes, so 15 minutes means about 3 misses.
+        expr: time() - hazard_last_success_timestamp_seconds > 900
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.task }} last worked {{ $value | humanizeDuration }} ago"
+          action: "Read that service's logs. The source may be down"
+
+      - alert: FeedNeverAnswered
+        # Covers what TaskStalled cannot see: a poller that has not worked even
+        # once since it started (for example a wrong API key) has no last success.
+        expr: hazard_polls_total{result="success"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.source }} has not answered once since the poller started"
+          action: "Read that poller's logs, and check the keys in .env"
+
+      - alert: TooManyDeadLetters
+        # Both must be true: over 5% of messages, AND at least about 5 of them.
+        # One bad message out of three is 33%, but nothing to wake up for.
+        expr: |
+          sum by (source) (increase(hazard_messages_processed_total{outcome="dead_letter"}[15m])) > 4
+          and
+          sum by (source) (increase(hazard_messages_processed_total{outcome="dead_letter"}[15m]))
+            / sum by (source) (increase(hazard_messages_processed_total[15m])) > 0.05
+        labels:
+          severity: warning
+        annotations:
+          summary: "Over 5% of {{ $labels.source }} messages were rejected in the last 15 minutes"
+          action: "Run: python -m processor.quality_report. The source may have changed its format"
