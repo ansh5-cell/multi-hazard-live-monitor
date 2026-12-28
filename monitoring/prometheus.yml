@@ -5,6 +5,10 @@
 
 global:
   scrape_interval: 15s
+  evaluation_interval: 15s   # how often the alert rules are checked
+
+rule_files:
+  - alerts.yml
 
 scrape_configs:
   # Our own Python services (see common/metrics.py)

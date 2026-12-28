@@ -1,0 +1,126 @@
+# Tests for alerts.yml. promtool plays invented numbers through the rules and
+# checks which alerts fire. Run from the project root:
+#   docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.17.0 test rules /m/alerts_test.yml
+#
+# How to read "values": 0x8 means 0 repeated 8 more times, and 0+10x8 means
+# start at 0 and add 10, 8 times. There is one value per "interval".
+
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: a dead service raises an alert after 1 minute, not at once
+    interval: 15s
+    input_series:
+      - series: up{instance="processor:9100", job="hazard-services"}
+        values: "1x4 0x20"   # stops answering at 1m15s
+      - series: up{instance="api:9100", job="hazard-services"}
+        values: "1x24"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 2m15s
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, instance: "processor:9100", job: hazard-services}
+            exp_annotations:
+              summary: "processor:9100 is not answering"
+              action: "Run: docker compose ps -a, then docker compose logs for that service"
+
+  - name: a short jump in lag stays quiet
+    interval: 15s
+    input_series:
+      - series: redpanda_kafka_consumer_group_lag_sum{redpanda_group="hazard-processor"}
+        values: "0x4 3000 2500 2000 1500 1000 500 0x20"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ConsumerLagHigh
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ConsumerLagHigh
+        exp_alerts: []
+
+  - name: lag that stays high raises an alert after 3 minutes, and clears
+    interval: 15s
+    input_series:
+      - series: redpanda_kafka_consumer_group_lag_sum{redpanda_group="hazard-processor"}
+        values: "0x3 400x16 0x4"   # high from 1m to 5m
+    alert_rule_test:
+      - eval_time: 3m45s
+        alertname: ConsumerLagHigh
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ConsumerLagHigh
+        exp_alerts:
+          - exp_labels: {severity: critical, redpanda_group: hazard-processor}
+            exp_annotations:
+              summary: "hazard-processor has 400 messages waiting"
+              action: "Check that the consumer is running, and whether its processing time went up"
+      - eval_time: 5m30s
+        alertname: ConsumerLagHigh
+        exp_alerts: []
+
+  - name: a feed that stopped working raises an alert after 15 minutes
+    interval: 1m
+    input_series:
+      # The test clock starts at 0, so this task last worked at 60 seconds
+      - series: hazard_last_success_timestamp_seconds{task="nws"}
+        values: "60x30"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: TaskStalled
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: TaskStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, task: nws}
+            exp_annotations:
+              summary: "nws last worked 16m 0s ago"
+              action: "Read that service's logs. The source may be down"
+
+  - name: a feed that never worked is noticed too
+    interval: 1m
+    input_series:
+      - series: hazard_polls_total{source="firms", result="success"}
+        values: "0x15"
+      - series: hazard_polls_total{source="usgs", result="success"}
+        values: "0+1x15"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: FeedNeverAnswered
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: FeedNeverAnswered
+        exp_alerts:
+          - exp_labels: {severity: warning, source: firms, result: success}
+            exp_annotations:
+              summary: "firms has not answered once since the poller started"
+              action: "Read that poller's logs, and check the keys in .env"
+
+  - name: dead letters need to be both many and a large share
+    interval: 1m
+    input_series:
+      # usgs: 10% rejected, many. nws: 1 of 3. firms: many, but far under 5%.
+      - series: hazard_messages_processed_total{source="usgs", outcome="dead_letter"}
+        values: "0+10x20"
+      - series: hazard_messages_processed_total{source="usgs", outcome="inserted"}
+        values: "0+90x20"
+      - series: hazard_messages_processed_total{source="nws", outcome="dead_letter"}
+        values: "0x10 1x10"
+      - series: hazard_messages_processed_total{source="nws", outcome="inserted"}
+        values: "0x10 2x10"
+      - series: hazard_messages_processed_total{source="firms", outcome="dead_letter"}
+        values: "0+1x20"
+      - series: hazard_messages_processed_total{source="firms", outcome="inserted"}
+        values: "0+1000x20"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: TooManyDeadLetters
+        exp_alerts:
+          - exp_labels: {severity: warning, source: usgs}
+            exp_annotations:
+              summary: "Over 5% of usgs messages were rejected in the last 15 minutes"
+              action: "Run: python -m processor.quality_report. The source may have changed its format"

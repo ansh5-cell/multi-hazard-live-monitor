@@ -261,6 +261,37 @@ services:
       - "127.0.0.1:9090:9090"   # only this computer can reach it (it has no login)
     restart: unless-stopped
 
+  # ---------------------------------------------------------------
+  # Grafana: draws charts from the numbers Prometheus stores.
+  # Open http://localhost:3000
+  # Everything it shows comes from files in monitoring/grafana, so
+  # anyone who clones the project gets the same page.
+  # ---------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:13.4.1
+    container_name: grafana
+    environment:
+      # No login: visitors can look but not change anything. That is fine here
+      # because only this computer can reach it (see ports below).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      # Open our page first instead of the welcome page
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/pipeline_health.json
+      # Do not download extra plugins we never use
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
 # Named volumes live inside Docker and keep data between restarts.
 volumes:
   redpanda_data:

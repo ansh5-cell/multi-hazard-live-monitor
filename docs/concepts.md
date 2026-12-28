@@ -339,3 +339,24 @@ is too slow or dead.
 
 **Running is not the same as working.** A poller can be up while every download fails. So
 each repeating task also records when it last succeeded.
+
+## Phase 14: Charts and alerts
+
+**Grafana.** Draws charts from data stored somewhere else, here Prometheus. It keeps no
+measurements of its own.
+
+**Dashboards as code (provisioning).** Grafana reads its data source and its page from files
+in the repo when it starts, instead of someone clicking them together. Changes are reviewed
+in git, and a lost container loses nothing.
+
+**Alert states.** Inactive: all is well. Pending: the problem exists, but has not lasted long
+enough. Firing: it has, so act.
+
+**Alert fatigue.** If alerts fire for things nobody needs to fix, people stop reading them.
+Every alert should mean "someone should do something now", so each of ours names a next step.
+
+**Symptoms and causes.** Lag is a symptom: data is late, whatever the reason. A service being
+down is one possible cause. Watching both tells you that something is wrong and where to look.
+
+**Missing data.** A rule about a number that does not exist never fires. That is why
+FeedNeverAnswered exists: a poller that never worked has no "last success" to be too old.

@@ -30,7 +30,8 @@ alerts line both coasts.*
 - **Shows a live Streamlit dashboard:** map, cluster alerts, trends, and data quality.
 - **Serves the data through a REST API,** so other programs can use it, not only the dashboard.
 - **Reports its own health:** every service publishes metrics (consumer lag, processing speed,
-  dead letters, failed polls) that Prometheus collects.
+  dead letters, failed polls) that Prometheus collects and Grafana draws, and five alerts
+  say when something needs fixing.
 - **Proves its reliability:** a chaos test crashes parts of the system mid-stream and counts.
 
 ## Architecture
@@ -63,9 +64,10 @@ flowchart LR
     PG --> API[REST API<br/>localhost:8000]
     PROM[Prometheus<br/>localhost:9090] -. reads metrics from<br/>every service .-> PROC
     PROM -. consumer lag .-> Redpanda
+    PROM --> GRAF[Grafana<br/>localhost:3000]
 ```
 
-Thirteen Docker services start with one command. Each topic has 3 partitions.
+Fourteen Docker services start with one command. Each topic has 3 partitions.
 
 ## Hard problems, and how they were solved
 
@@ -98,7 +100,7 @@ docker compose up -d --build
 ```
 
 Then open **http://localhost:8501** for the dashboard, http://localhost:8000/docs for the API,
-and http://localhost:8080 for the Redpanda console. Stop everything with `docker compose down`, and add `-v` to also delete
+http://localhost:3000 for the system's health, and http://localhost:8080 for the Redpanda console. Stop everything with `docker compose down`, and add `-v` to also delete
 all stored data.
 
 ### Using the API
@@ -121,7 +123,27 @@ The API is read-only and has no login, so Docker only lets this computer reach i
 
 ### Checking the system's health
 
-Open http://localhost:9090/targets to see whether each service is up. On the Query page
+Open **http://localhost:3000**. The top row should be all zeros, apart from the number of
+messages processed.
+
+![Pipeline health page while the processor is stopped: one service down, and the messages waiting climbed and cleared after an earlier stop](docs/images/pipeline_health.jpg)
+
+*A test with made-up feeds. The processor was stopped, restarted, and stopped again.*
+
+Five alerts watch the system. They are defined in [monitoring/alerts.yml](monitoring/alerts.yml):
+
+| Alert | Fires when |
+|---|---|
+| `ServiceDown` | A service has not answered for 1 minute |
+| `ConsumerLagHigh` | Over 100 messages have been waiting for 3 minutes |
+| `TaskStalled` | A repeating task, such as a poller, has not worked for 15 minutes |
+| `FeedNeverAnswered` | A feed has not worked once in the 10 minutes since its poller started |
+| `TooManyDeadLetters` | Over 5% of a source's messages, and at least about 5, were rejected in 15 minutes |
+
+Alerts appear on the Grafana page and at http://localhost:9090/alerts. Nothing is sent by
+email or chat.
+
+To look deeper, open http://localhost:9090/targets to see whether each service is up. On the Query page
 (http://localhost:9090/query), try these:
 
 | Query | What it tells you |
@@ -138,7 +160,7 @@ Open http://localhost:9090/targets to see whether each service is up. On the Que
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-pytest                                    # 230 tests (database tests need the containers running)
+pytest                                    # 234 tests (database tests need the containers running)
 python -m processor.quality_report        # data quality report for the last 24 hours
 python -m tools.reliability_test          # crash things on purpose and count (about 2 minutes)
 docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
@@ -160,13 +182,14 @@ sh scripts/rebuild_clusters.sh            # re-run cluster detection after chang
 | `dashboard` | Streamlit dashboard (http://localhost:8501) |
 | `api` | Read-only REST API (http://localhost:8000/docs) |
 | `prometheus` | Collects every service's metrics every 15 seconds (http://localhost:9090) |
+| `grafana` | Health page with charts and alerts (http://localhost:3000) |
 | `create-topics` | One-shot helper that creates the topics and exits |
 
 ## Tech stack
 
 Python 3.14 · Redpanda (Kafka API) via `confluent-kafka` · PostgreSQL 18 via `psycopg` ·
 pandera (data contract) · geopandas + shapely (spatial) · Streamlit + pydeck (dashboard) ·
-FastAPI (REST API) · Prometheus (metrics) · Docker Compose · pytest · GitHub Actions
+FastAPI (REST API) · Prometheus (metrics, alerts) · Grafana (charts) · Docker Compose · pytest · GitHub Actions
 
 ## Project layout
 
@@ -176,7 +199,7 @@ producers/       one poller per data source
 processor/       normalize, validate, dedup, regions, clusters, quality report, star loader
 dashboard/       the Streamlit app and the queries it runs
 api/             the REST API: endpoints, queries, and response shapes
-monitoring/      what Prometheus collects
+monitoring/      what Prometheus collects, the alert rules and their tests, the Grafana page
 db/init/         the warehouse schema, one SQL file per phase
 sql/analytics/   example analytics queries on the star schema
 tools/           the reliability (chaos) test
