@@ -1,0 +1,29 @@
+# What Prometheus collects, and how often.
+# Prometheus PULLS: it visits each address below and reads its /metrics page.
+# If a page does not answer, Prometheus records up = 0 for it, so we notice a
+# dead service even though a dead service cannot report anything itself.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  # Our own Python services (see common/metrics.py)
+  - job_name: hazard-services
+    static_configs:
+      - targets:
+          - usgs-poller:9100
+          - nws-poller:9100
+          - firms-poller:9100
+          - processor:9100
+          - cluster-detector:9100
+          - region-counts:9100
+          - star-loader:9100
+          - api:9100
+
+  # The broker has metrics built in, including how far behind each consumer is
+  # (redpanda_kafka_consumer_group_lag_sum, switched on in create_topics.sh).
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets:
+          - redpanda:9644
