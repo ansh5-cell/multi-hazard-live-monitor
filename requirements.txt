@@ -26,5 +26,7 @@ pydeck==0.9.4
 fastapi==0.168.4
 uvicorn==0.58.0
 psycopg-pool==3.3.4
+# Lets each service report metrics that Prometheus collects (Phase 13)
+prometheus-client==0.27.0
 # FastAPI's test client is built on httpx2
 httpx2==2.18.2

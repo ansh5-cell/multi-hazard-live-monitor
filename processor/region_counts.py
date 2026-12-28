@@ -9,6 +9,7 @@ import time
 import psycopg
 
 from common.config import postgres_connection_string
+from common.metrics import LAST_SUCCESS, start_metrics_server
 from processor.warehouse import apply_schema
 
 SNAPSHOT_EVERY_SECONDS = 60
@@ -43,12 +44,14 @@ def treat_sigterm_like_ctrl_c(signal_number, frame):
 
 def main():
     signal.signal(signal.SIGTERM, treat_sigterm_like_ctrl_c)
+    start_metrics_server()
     connection = psycopg.connect(postgres_connection_string())
     apply_schema(connection)
     print(f"region-counts: saving a snapshot every {SNAPSHOT_EVERY_SECONDS} seconds.")
     try:
         while True:
             rows = save_snapshot(connection)
+            LAST_SUCCESS.labels("region-counts").set_to_current_time()
             print(f"region-counts: saved {rows} region/hazard rows.")
             time.sleep(SNAPSHOT_EVERY_SECONDS)
     except KeyboardInterrupt:

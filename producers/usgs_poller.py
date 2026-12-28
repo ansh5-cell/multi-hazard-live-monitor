@@ -10,6 +10,7 @@ from common.config import HTTP_USER_AGENT, POLL_INTERVAL_SECONDS, USGS_FEED_URL
 from common.kafka_utils import make_producer
 from common.topics import RAW_EARTHQUAKES
 from producers.polling import (
+    PollFailed,
     fetch_json,
     find_new_or_changed,
     publish,
@@ -28,9 +29,8 @@ def poll_once(producer, last_seen_versions):
 
     to_publish = find_new_or_changed(features, last_seen_versions, VERSION_FIELD)
     if not publish(producer, RAW_EARTHQUAKES, "usgs", to_publish):
-        # Keep the old memory so everything is retried next poll (safe: dedup).
-        print("usgs: some messages were not delivered; will retry next poll.")
-        return last_seen_versions
+        # The old memory is kept, so everything is retried next poll (safe: dedup).
+        raise PollFailed("some messages were not delivered; will retry next poll")
 
     print(f"usgs: feed has {len(features)} earthquakes; published {len(to_publish)} new or changed.")
     return remember_published(features, VERSION_FIELD)

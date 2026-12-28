@@ -7,23 +7,36 @@ Run from the project root:  uvicorn api.main:app --port 8000
 Then open http://localhost:8000/docs to try every endpoint in the browser.
 """
 
+import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from prometheus_client import Counter, Histogram
 
 from api import queries
 from api.cursor import decode_cursor, encode_cursor
 from api.database import make_pool
 from api.models import ClusterList, EventDetail, EventPage, Health, RegionActivityList
 from common.hazards import REGIONS
+from common.metrics import start_metrics_server
+
+REQUESTS = Counter("hazard_api_requests_total", "Requests answered", ["endpoint", "status"])
+REQUEST_SECONDS = Histogram(
+    "hazard_api_request_seconds",
+    "Seconds to answer a request",
+    ["endpoint"],
+    buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+)
 
 
 @asynccontextmanager
 async def lifespan(app):
     """Runs once around the whole life of the API: open the pool, serve, close it."""
+    # On its own port, which Docker does not open to the outside
+    start_metrics_server()
     app.state.pool = make_pool()
     # Does not wait for Postgres, so the API can start even while it is down
     app.state.pool.open()
@@ -37,6 +50,25 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def measure_request(request, call_next):
+    """Runs around every request to count and time it."""
+    started = time.perf_counter()
+    status = 500  # what the visitor gets if our code crashes below
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        # Use the pattern "/events/{event_id}", not the real address. Every
+        # different label value is stored separately, so one per event id would
+        # flood Prometheus. Addresses that do not exist share one label.
+        route = request.scope.get("route")
+        endpoint = route.path if route is not None else "unknown"
+        REQUESTS.labels(endpoint, str(status)).inc()
+        REQUEST_SECONDS.labels(endpoint).observe(time.perf_counter() - started)
 
 
 @app.exception_handler(psycopg.OperationalError)

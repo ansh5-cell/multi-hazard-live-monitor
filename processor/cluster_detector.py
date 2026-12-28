@@ -13,6 +13,8 @@ import time
 from collections import Counter
 
 import psycopg
+from prometheus_client import Counter as MetricCounter
+from prometheus_client import Histogram
 
 from common.config import (
     CLUSTER_MIN_EVENTS,
@@ -23,12 +25,22 @@ from common.config import (
     postgres_connection_string,
 )
 from common.kafka_utils import make_consumer
+from common.metrics import start_metrics_server
 from common.topics import HAZARDS_NORMALIZED
 from processor.clusters import ClusterSettings, handle_event, to_datetime
 from processor.warehouse import apply_schema
 
 GROUP_ID = "cluster-detector"
 SUMMARY_EVERY = 500
+
+CHECKED = MetricCounter(
+    "hazard_cluster_checks_total", "Events checked for clusters, by what happened", ["result"]
+)
+CHECK_SECONDS = Histogram(
+    "hazard_cluster_check_seconds",
+    "Seconds to check one event for clusters",
+    buckets=[0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+)
 
 # The processor sends an event to Kafka a moment BEFORE it commits it to
 # Postgres (that order is what makes it crash-safe). So we may read the
@@ -58,6 +70,7 @@ def treat_sigterm_like_ctrl_c(signal_number, frame):
 
 def main():
     signal.signal(signal.SIGTERM, treat_sigterm_like_ctrl_c)
+    start_metrics_server()
     settings = ClusterSettings(
         radius_km=CLUSTER_RADIUS_KM,
         window_hours=CLUSTER_WINDOW_HOURS,
@@ -80,6 +93,7 @@ def main():
                 print(f"Kafka error: {message.error()}")
                 continue
 
+            started = time.perf_counter()
             event = json.loads(message.value())
             if not wait_until_stored(connection, event):
                 print(f"warning: {event['event_id']} not in Postgres yet; checking it anyway")
@@ -92,6 +106,8 @@ def main():
             # Only after the database commit do we move the Kafka bookmark
             consumer.commit(message=message, asynchronous=False)
 
+            CHECKED.labels(what_happened).inc()
+            CHECK_SECONDS.observe(time.perf_counter() - started)
             counts[what_happened] += 1
             if what_happened in ("new_cluster", "joined"):
                 row = connection.execute(
