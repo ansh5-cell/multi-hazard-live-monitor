@@ -29,6 +29,8 @@ alerts line both coasts.*
 - **Loads a star schema** for analytics SQL, incrementally, every 5 minutes.
 - **Shows a live Streamlit dashboard:** map, cluster alerts, trends, and data quality.
 - **Serves the data through a REST API,** so other programs can use it, not only the dashboard.
+- **Reports its own health:** every service publishes metrics (consumer lag, processing speed,
+  dead letters, failed polls) that Prometheus collects.
 - **Proves its reliability:** a chaos test crashes parts of the system mid-stream and counts.
 
 ## Architecture
@@ -59,9 +61,11 @@ flowchart LR
     PG --> SL[star-loader<br/>every 5 min] --> STAR[(star schema<br/>fact + 3 dimensions)]
     PG --> DASH[Streamlit dashboard<br/>localhost:8501]
     PG --> API[REST API<br/>localhost:8000]
+    PROM[Prometheus<br/>localhost:9090] -. reads metrics from<br/>every service .-> PROC
+    PROM -. consumer lag .-> Redpanda
 ```
 
-Twelve Docker services start with one command. Each topic has 3 partitions.
+Thirteen Docker services start with one command. Each topic has 3 partitions.
 
 ## Hard problems, and how they were solved
 
@@ -115,12 +119,26 @@ curl "http://localhost:8000/events?state=CA&min_severity=3"
 
 The API is read-only and has no login, so Docker only lets this computer reach it.
 
+### Checking the system's health
+
+Open http://localhost:9090/targets to see whether each service is up. On the Query page
+(http://localhost:9090/query), try these:
+
+| Query | What it tells you |
+|---|---|
+| `up` | 1 for each service that answers, 0 for each one that does not |
+| `redpanda_kafka_consumer_group_lag_sum` | Messages waiting for each consumer |
+| `sum by (source) (rate(hazard_messages_processed_total[5m]))` | Messages processed per second, per source |
+| `histogram_quantile(0.95, sum by (le) (rate(hazard_message_processing_seconds_bucket[5m])))` | 95% of messages were processed within this many seconds |
+| `sum by (source) (increase(hazard_messages_processed_total{outcome="dead_letter"}[1h]))` | Dead letters in the last hour |
+| `time() - hazard_last_success_timestamp_seconds` | Seconds since each repeating task last worked |
+
 ### More things to run
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-pytest                                    # 222 tests (database tests need the containers running)
+pytest                                    # 230 tests (database tests need the containers running)
 python -m processor.quality_report        # data quality report for the last 24 hours
 python -m tools.reliability_test          # crash things on purpose and count (about 2 minutes)
 docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
@@ -141,13 +159,14 @@ sh scripts/rebuild_clusters.sh            # re-run cluster detection after chang
 | `star-loader` | Incrementally loads the star schema every 5 minutes |
 | `dashboard` | Streamlit dashboard (http://localhost:8501) |
 | `api` | Read-only REST API (http://localhost:8000/docs) |
+| `prometheus` | Collects every service's metrics every 15 seconds (http://localhost:9090) |
 | `create-topics` | One-shot helper that creates the topics and exits |
 
 ## Tech stack
 
 Python 3.14 · Redpanda (Kafka API) via `confluent-kafka` · PostgreSQL 18 via `psycopg` ·
 pandera (data contract) · geopandas + shapely (spatial) · Streamlit + pydeck (dashboard) ·
-FastAPI (REST API) · Docker Compose · pytest · GitHub Actions
+FastAPI (REST API) · Prometheus (metrics) · Docker Compose · pytest · GitHub Actions
 
 ## Project layout
 
@@ -157,6 +176,7 @@ producers/       one poller per data source
 processor/       normalize, validate, dedup, regions, clusters, quality report, star loader
 dashboard/       the Streamlit app and the queries it runs
 api/             the REST API: endpoints, queries, and response shapes
+monitoring/      what Prometheus collects
 db/init/         the warehouse schema, one SQL file per phase
 sql/analytics/   example analytics queries on the star schema
 tools/           the reliability (chaos) test
