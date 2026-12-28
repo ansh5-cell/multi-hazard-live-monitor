@@ -57,6 +57,14 @@ Each choice, and why it was made. Plain-English background for every term is in
 - **Quality log and metrics both count outcomes, on purpose:** the quality log is exact and
   permanent (same transaction as the event). Metrics are live and cheap, but start from 0
   when a service restarts, so they are for speed and trends, not for exact totals.
+- **Every alert has a waiting time or a long window:** pollers resend their whole feed after a
+  restart, so the lag jumps and falls by itself. An alert that fires for harmless blips gets
+  ignored, and then nobody reacts to the real one.
+- **Alert rules are tested like code:** `monitoring/alerts_test.yml` plays invented numbers
+  through the rules and checks when each one fires and when it stays quiet. GitHub Actions
+  runs it on every push.
+- **Alert rules live in Prometheus, charts in Grafana, both as files:** alerts keep working if
+  Grafana is down, and anyone who clones the repo gets the same setup without clicking.
 - **Proven, not assumed:** the reliability test injects crashes and counts the results. It
   found a 42-second stall after every crash (the default consumer session timeout); lowering
   it to 10 seconds brought recovery to about 7 seconds. See [reliability.md](reliability.md).
