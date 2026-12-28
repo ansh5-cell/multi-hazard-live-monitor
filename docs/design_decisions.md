@@ -63,6 +63,8 @@ Each choice, and why it was made. Plain-English background for every term is in
 - **Alert rules are tested like code:** `monitoring/alerts_test.yml` plays invented numbers
   through the rules and checks when each one fires and when it stays quiet. GitHub Actions
   runs it on every push.
+- **Alerts are proven with a drill:** the rule tests use invented numbers, so the drill also
+  stops the real processor and times the real alerts. See [alert_drill.md](alert_drill.md).
 - **Alert rules live in Prometheus, charts in Grafana, both as files:** alerts keep working if
   Grafana is down, and anyone who clones the repo gets the same setup without clicking.
 - **Proven, not assumed:** the reliability test injects crashes and counts the results. It

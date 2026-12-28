@@ -32,7 +32,8 @@ alerts line both coasts.*
 - **Reports its own health:** every service publishes metrics (consumer lag, processing speed,
   dead letters, failed polls) that Prometheus collects and Grafana draws, and five alerts
   say when something needs fixing.
-- **Proves its reliability:** a chaos test crashes parts of the system mid-stream and counts.
+- **Proves its reliability:** a chaos test crashes parts of the system mid-stream and counts,
+  and an alert drill times how fast a failure is noticed.
 
 ## Architecture
 
@@ -82,6 +83,7 @@ Fourteen Docker services start with one command. Each topic has 3 partitions.
 | Late events must count in the right time window | Windows computed by **event time** from a SQL view, so there is no watermark to miss | A fire delivered 3 hours late still lands in the right hour and the right cluster |
 | A rule that works on test data can be noisy on real data | The first cluster run found 56 clusters, mostly from unfelt micro-quakes; added a minimum-severity setting | 56 noisy clusters → about 24 meaningful ones |
 | Recovery after a crash took 42 seconds | Found by the reliability test (Kafka's default consumer session timeout is 45 s); lowered it to 10 s | Back to work after a crash: **42 s → 7 s** |
+| A dead service cannot report that it is dead | Prometheus visits every service, and Redpanda itself measures how many messages are waiting | Alert drill: processor stopped → **"service down" alert after 86 s**, recovered 30 s after the restart, 0 of 500 events lost ([report](docs/alert_drill.md)) |
 
 ## Quickstart
 
@@ -160,9 +162,10 @@ To look deeper, open http://localhost:9090/targets to see whether each service i
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-pytest                                    # 234 tests (database tests need the containers running)
+pytest                                    # 242 tests (database tests need the containers running)
 python -m processor.quality_report        # data quality report for the last 24 hours
 python -m tools.reliability_test          # crash things on purpose and count (about 2 minutes)
+python -m tools.alert_drill               # stop the processor and time the alerts (about 5 minutes)
 docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
 sh scripts/rebuild_clusters.sh            # re-run cluster detection after changing CLUSTER_* settings
 ```
@@ -202,7 +205,7 @@ api/             the REST API: endpoints, queries, and response shapes
 monitoring/      what Prometheus collects, the alert rules and their tests, the Grafana page
 db/init/         the warehouse schema, one SQL file per phase
 sql/analytics/   example analytics queries on the star schema
-tools/           the reliability (chaos) test
+tools/           the reliability (chaos) test and the alert drill
 scripts/         topic creation and cluster rebuild
 samples/         real API responses saved while designing the schema
 tests/           pytest tests, with fixtures from real API responses
@@ -216,6 +219,7 @@ docs/            design decisions, schema, concepts, reliability, demo script
   field mappings, data contract, clusters, and star schema
 - [Concepts](docs/concepts.md): plain-English explanations of every idea, phase by phase
 - [Reliability results](docs/reliability.md): the chaos test and what it found
+- [Alert drill results](docs/alert_drill.md): how fast a failure is noticed
 - [Demo script](docs/demo_script.md): a 5-minute walkthrough
 
 ## Known limitations
