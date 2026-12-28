@@ -28,6 +28,7 @@ alerts line both coasts.*
 - **Raises cluster alerts** when 3+ events of 2+ hazard types happen within 50 km and 6 hours.
 - **Loads a star schema** for analytics SQL, incrementally, every 5 minutes.
 - **Shows a live Streamlit dashboard:** map, cluster alerts, trends, and data quality.
+- **Serves the data through a REST API,** so other programs can use it, not only the dashboard.
 - **Proves its reliability:** a chaos test crashes parts of the system mid-stream and counts.
 
 ## Architecture
@@ -57,9 +58,10 @@ flowchart LR
     PG --> RC[region-counts<br/>every minute] --> PG
     PG --> SL[star-loader<br/>every 5 min] --> STAR[(star schema<br/>fact + 3 dimensions)]
     PG --> DASH[Streamlit dashboard<br/>localhost:8501]
+    PG --> API[REST API<br/>localhost:8000]
 ```
 
-Eleven Docker services start with one command. Each topic has 3 partitions.
+Twelve Docker services start with one command. Each topic has 3 partitions.
 
 ## Hard problems, and how they were solved
 
@@ -91,16 +93,34 @@ curl -L "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_500k.zi
 docker compose up -d --build
 ```
 
-Then open **http://localhost:8501** for the dashboard and http://localhost:8080 for the
-Redpanda console. Stop everything with `docker compose down`, and add `-v` to also delete
+Then open **http://localhost:8501** for the dashboard, http://localhost:8000/docs for the API,
+and http://localhost:8080 for the Redpanda console. Stop everything with `docker compose down`, and add `-v` to also delete
 all stored data.
+
+### Using the API
+
+Every endpoint can be tried in the browser at http://localhost:8000/docs, or from a terminal:
+
+```bash
+curl "http://localhost:8000/events?state=CA&min_severity=3"
+```
+
+| Endpoint | What it returns |
+|---|---|
+| `/events` | Current events, newest first. Filters: `state`, `hazard_type`, `min_severity`, `hours`. Long lists come in pages: send `next_cursor` back as `cursor` |
+| `/events/{event_id}` | One event with every version of it |
+| `/clusters/active` | Multi-hazard clusters that are still open |
+| `/regions/activity` | Events per region in the last 1, 6 and 24 hours |
+| `/health` | Whether the API can reach the database |
+
+The API is read-only and has no login, so Docker only lets this computer reach it.
 
 ### More things to run
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-pytest                                    # 193 tests (database tests need the containers running)
+pytest                                    # 222 tests (database tests need the containers running)
 python -m processor.quality_report        # data quality report for the last 24 hours
 python -m tools.reliability_test          # crash things on purpose and count (about 2 minutes)
 docker exec -i postgres psql -U hazards -d hazards < sql/analytics/05_fires_by_census_region.sql
@@ -120,13 +140,14 @@ sh scripts/rebuild_clusters.sh            # re-run cluster detection after chang
 | `region-counts` | Saves 1h / 6h / 24h counts per region every minute |
 | `star-loader` | Incrementally loads the star schema every 5 minutes |
 | `dashboard` | Streamlit dashboard (http://localhost:8501) |
+| `api` | Read-only REST API (http://localhost:8000/docs) |
 | `create-topics` | One-shot helper that creates the topics and exits |
 
 ## Tech stack
 
 Python 3.14 · Redpanda (Kafka API) via `confluent-kafka` · PostgreSQL 18 via `psycopg` ·
 pandera (data contract) · geopandas + shapely (spatial) · Streamlit + pydeck (dashboard) ·
-Docker Compose · pytest · GitHub Actions
+FastAPI (REST API) · Docker Compose · pytest · GitHub Actions
 
 ## Project layout
 
@@ -135,6 +156,7 @@ common/          settings and Kafka helpers shared by every service
 producers/       one poller per data source
 processor/       normalize, validate, dedup, regions, clusters, quality report, star loader
 dashboard/       the Streamlit app and the queries it runs
+api/             the REST API: endpoints, queries, and response shapes
 db/init/         the warehouse schema, one SQL file per phase
 sql/analytics/   example analytics queries on the star schema
 tools/           the reliability (chaos) test

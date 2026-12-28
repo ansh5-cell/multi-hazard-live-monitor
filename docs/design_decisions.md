@@ -42,6 +42,14 @@ Each choice, and why it was made. Plain-English background for every term is in
 - **Dashboard reads the live tables, read-only:** it never touches Kafka or writes to
   Postgres. Query results are cached for 60 seconds and each page refreshes itself, so many
   browser tabs do not mean many database queries.
+- **The API is a separate, read-only service:** Postgres itself refuses writes on its
+  connections and cancels any query over 5 seconds, so a bug or a slow request cannot damage
+  the data or hold up the pipeline.
+- **Cursor pages instead of page numbers:** new events arrive at the top of the list all the
+  time, which would shift numbered pages and repeat events. A cursor marks an exact spot. It
+  uses time plus id, because fires from one satellite pass share the same time.
+- **Unknown states are an error, not an empty list:** an empty answer to a typo would look
+  like "nothing is happening there".
 - **Proven, not assumed:** the reliability test injects crashes and counts the results. It
   found a 42-second stall after every crash (the default consumer session timeout); lowering
   it to 10 seconds brought recovery to about 7 seconds. See [reliability.md](reliability.md).
