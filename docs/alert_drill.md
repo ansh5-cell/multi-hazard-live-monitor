@@ -1,0 +1,43 @@
+# Alert drill results
+
+`python -m tools.alert_drill` answers one question: **if the processor died, how long until
+somebody could know?** It stops the processor, sends 500 test events that now have to wait,
+and asks Prometheus every second which alerts are firing. Then it starts the processor again,
+times the recovery, checks that no event was lost, and deletes the test events.
+
+## Latest run (in the development container)
+
+Run `1228233004` on 2026-12-28 23:34 UTC. Result: **PASS**.
+
+The processor was stopped, and 500 test events were sent while it was down.
+
+| Check | Expected | Actual | Result |
+|---|---:|---:|---|
+| ServiceDown fired | within 120 s | 86 s | ✅ PASS |
+| ConsumerLagHigh fired | within 270 s | 205 s | ✅ PASS |
+| Backlog processed | within 120 s | 13 s | ✅ PASS |
+| ServiceDown cleared | within 120 s | 15 s | ✅ PASS |
+| ConsumerLagHigh cleared | within 180 s | 30 s | ✅ PASS |
+| Test events stored (none lost) | 500 | 500 | ✅ PASS |
+
+Times for "fired" count from the moment the processor stopped. Times for "processed"
+and "cleared" count from the moment it was started again.
+
+## Where the time goes
+
+**ServiceDown** waits 1 minute on purpose, so a quick restart does not raise an alarm. On top
+of that come up to 15 seconds until Prometheus next visits the service, and up to 15 more
+until it next checks the rules.
+
+**ConsumerLagHigh** waits 3 minutes on purpose, because the lag jumps for a moment after every
+restart. Redpanda's own lag measurement adds up to 15 more seconds.
+
+Faster alerts are possible with shorter waits, but they would also fire for problems that fix
+themselves. For this pipeline a minute or two of warning time is a good trade: nothing is
+lost while the processor is down, because Redpanda keeps the messages.
+
+## What the drill does not prove
+
+It tests one failure, a stopped processor, and the two alerts it causes. The other three
+alerts are tested with invented numbers in `monitoring/alerts_test.yml`. And the alerts only
+show on a page: a real team would also send them to a phone or a chat.

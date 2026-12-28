@@ -360,3 +360,19 @@ down is one possible cause. Watching both tells you that something is wrong and 
 
 **Missing data.** A rule about a number that does not exist never fires. That is why
 FeedNeverAnswered exists: a poller that never worked has no "last success" to be too old.
+
+## Phase 15: Alert drill
+
+**Drill (game day).** Breaking something on purpose while everyone is ready, to check that the
+alarms work. An alarm that has never been tested is only a hope.
+
+**Time to detect and time to recover.** How long until a failure is noticed, and how long
+until everything is normal again. Teams track both, often as MTTD and MTTR (the M is "mean",
+the average over many incidents).
+
+**Testing at two levels.** `monitoring/alerts_test.yml` checks the rules with invented
+numbers: fast, exact, and run on every push. The drill checks the whole chain for real, from
+the broker to Prometheus: slow, but it would catch a wrong address or a missing metric.
+
+**Cleaning up after yourself.** The drill restarts the processor and deletes its test events
+even if it fails or someone presses Ctrl + C. A test must not leave a mess in live data.

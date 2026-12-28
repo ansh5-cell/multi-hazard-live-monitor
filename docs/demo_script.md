@@ -60,6 +60,17 @@ Have these open in tabs: the dashboard (http://localhost:8501), the Redpanda con
   test data and noisy on real data, so I added a minimum severity, which brought it down
   to about 24 meaningful ones."
 
+## If someone asks "how would you know if it broke at 3 AM?"
+
+- **Show:** the health page at http://localhost:3000.
+- **Do:** `docker compose stop processor`, then keep talking. The alert fires after about a
+  minute and a half. Bring it back with `docker compose start processor`.
+- **Say:** "Every service reports numbers about itself, and Prometheus collects them. A dead
+  service can't report that it's dead, so Prometheus notices when it stops answering, and the
+  broker keeps measuring how many messages are waiting. I timed it with a drill: 86 seconds
+  from stopping the processor to the alert, and none of the 500 test events were lost."
+- **Be honest:** "Alerts show on this page. On a real team I'd also send them to a phone."
+
 ## 4:15 to 5:00: Analytics and wrap-up
 
 - **Run:** `docker exec -i postgres psql -U hazards -d hazards < sql/analytics/02_top_states_for_severe_events.sql`
@@ -68,4 +79,4 @@ Have these open in tabs: the dashboard (http://localhost:8501), the Redpanda con
   South, but for severe events it's weather warnings in Arizona and California. Same
   data, different question."
 - **Close:** "Everything starts with one docker compose command, and GitHub Actions runs
-  234 tests on every push against a real Postgres."
+  242 tests on every push against a real Postgres."
