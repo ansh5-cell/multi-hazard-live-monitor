@@ -419,7 +419,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "noValue": "No alerts. Everything is fine."
+          "noValue": "No alerts right now."
         },
         "overrides": [
           {

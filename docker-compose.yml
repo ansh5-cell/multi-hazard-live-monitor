@@ -251,6 +251,10 @@ services:
     container_name: prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
+      # Notice changes to prometheus.yml and alerts.yml by itself, within 30 seconds.
+      # Without this, Prometheus only reads them when it starts, and "docker compose
+      # up -d" does not restart it when just those files changed.
+      - --config.auto-reload
       - --storage.tsdb.path=/prometheus
       # Delete measurements older than 15 days, so the disk does not fill up
       - --storage.tsdb.retention.time=15d
