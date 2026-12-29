@@ -114,10 +114,12 @@ def test_an_unexpected_region_lands_on_unknown(connection):
 def test_loading_again_changes_nothing(connection):
     add_event(connection, "test:quake", "usgs", "earthquake")
     load_once(connection)
-    before = connection.execute("SELECT count(*) FROM fact_hazard_events").fetchone()[0]
+    # Count only this test's event: the live pipeline may be adding others meanwhile
+    count_sql = "SELECT count(*) FROM fact_hazard_events WHERE event_id = 'test:quake'"
+    before = connection.execute(count_sql).fetchone()[0]
     load_once(connection)
-    after = connection.execute("SELECT count(*) FROM fact_hazard_events").fetchone()[0]
-    assert before == after
+    after = connection.execute(count_sql).fetchone()[0]
+    assert before == after == 1
 
 
 def test_an_updated_event_overwrites_its_fact_row(connection):
