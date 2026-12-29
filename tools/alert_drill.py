@@ -83,6 +83,12 @@ def firing_alerts(answer):
     return names
 
 
+def missing_rules(answer):
+    """Which of our expected alerts Prometheus has no rule for."""
+    loaded = {rule["name"] for group in answer["data"]["groups"] for rule in group["rules"]}
+    return [name for name in EXPECTED_ALERTS if name not in loaded]
+
+
 def ask_prometheus(path, **params):
     response = requests.get(f"{PROMETHEUS_URL}{path}", params=params, timeout=5)
     response.raise_for_status()
@@ -103,10 +109,17 @@ def check_healthy_start():
     """Stop early if there is already a problem: we could not tell ours apart from it."""
     check_everything_is_running()
     try:
+        missing = missing_rules(ask_prometheus("/api/v1/rules"))
         firing = firing_alerts(ask_prometheus("/api/v1/alerts"))
         waiting = messages_waiting()
     except requests.RequestException:
         raise SystemExit("Cannot reach Prometheus. Start everything first with: docker compose up -d")
+    if missing:
+        # An alert without a rule can never fire, and nothing else would tell us
+        raise SystemExit(
+            f"Prometheus has not loaded the rules for: {', '.join(missing)}. "
+            "Run: docker compose restart prometheus, wait a minute, then try again."
+        )
     if firing:
         raise SystemExit(f"Already firing: {', '.join(sorted(firing))}. Fix that first, then try again.")
     if waiting is None or waiting > 100:

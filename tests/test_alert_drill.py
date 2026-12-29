@@ -5,7 +5,15 @@ import time
 from pathlib import Path
 
 from tools import alert_drill
-from tools.alert_drill import EXPECTED_ALERTS, LIMITS, build_report, evaluate, firing_alerts, wait_for
+from tools.alert_drill import (
+    EXPECTED_ALERTS,
+    LIMITS,
+    build_report,
+    evaluate,
+    firing_alerts,
+    missing_rules,
+    wait_for,
+)
 
 GOOD_TIMES = {name: 10 for name in LIMITS}
 RULES = (Path(__file__).resolve().parent.parent / "monitoring" / "alerts.yml").read_text()
@@ -25,6 +33,14 @@ def test_only_firing_alerts_about_the_processor_count():
         alert("TaskStalled", task="nws"),
     ]}}
     assert firing_alerts(answer) == {"ServiceDown"}
+
+
+def test_rules_that_were_never_loaded_are_noticed():
+    # Happened for real: Prometheus kept running with its old settings, so it had
+    # no rules at all, and the page calmly said "no alerts"
+    assert missing_rules({"data": {"groups": []}}) == EXPECTED_ALERTS
+    loaded = {"data": {"groups": [{"rules": [{"name": name} for name in EXPECTED_ALERTS]}]}}
+    assert missing_rules(loaded) == []
 
 
 def test_the_drill_waits_for_alerts_that_really_exist():

@@ -36,6 +36,20 @@ Faster alerts are possible with shorter waits, but they would also fire for prob
 themselves. For this pipeline a minute or two of warning time is a good trade: nothing is
 lost while the processor is down, because Redpanda keeps the messages.
 
+## What the drill found
+
+The first run outside the development container **failed: neither alert ever fired.** The
+pipeline was fine and lost nothing, but nobody would have been told that it was down.
+
+Why: Prometheus reads its settings when it starts. The alert rules arrived later, in a file,
+and `docker compose up -d` does not restart a container when only a file it reads has changed.
+So Prometheus kept running without any rules, and the health page showed "no alerts", which
+looked like good news. The rule tests could not catch this, because the rules were correct.
+They were just never loaded.
+
+Fix: Prometheus now runs with `--config.auto-reload`, which picks up changed files within 30
+seconds. The drill also checks first that the rules are loaded, and says so if they are not.
+
 ## What the drill does not prove
 
 It tests one failure, a stopped processor, and the two alerts it causes. The other three
