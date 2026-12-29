@@ -5,19 +5,19 @@ somebody could know?** It stops the processor, sends 500 test events that now ha
 and asks Prometheus every second which alerts are firing. Then it starts the processor again,
 times the recovery, checks that no event was lost, and deletes the test events.
 
-## Latest run (in the development container)
+## Latest run (on a MacBook Air, with the live feeds)
 
-Run `1228233004` on 2026-12-28 23:34 UTC. Result: **PASS**.
+Run `1229195416` on 2026-12-29 19:58 UTC. Result: **PASS**.
 
 The processor was stopped, and 500 test events were sent while it was down.
 
 | Check | Expected | Actual | Result |
 |---|---:|---:|---|
-| ServiceDown fired | within 120 s | 86 s | ✅ PASS |
-| ConsumerLagHigh fired | within 270 s | 205 s | ✅ PASS |
-| Backlog processed | within 120 s | 13 s | ✅ PASS |
-| ServiceDown cleared | within 120 s | 15 s | ✅ PASS |
-| ConsumerLagHigh cleared | within 180 s | 30 s | ✅ PASS |
+| ServiceDown fired | within 120 s | 88 s | ✅ PASS |
+| ConsumerLagHigh fired | within 270 s | 223 s | ✅ PASS |
+| Backlog processed | within 120 s | 3 s | ✅ PASS |
+| ServiceDown cleared | within 120 s | 29 s | ✅ PASS |
+| ConsumerLagHigh cleared | within 180 s | 45 s | ✅ PASS |
 | Test events stored (none lost) | 500 | 500 | ✅ PASS |
 
 Times for "fired" count from the moment the processor stopped. Times for "processed"
