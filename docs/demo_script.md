@@ -79,4 +79,4 @@ Have these open in tabs: the dashboard (http://localhost:8501), the Redpanda con
   South, but for severe events it's weather warnings in Arizona and California. Same
   data, different question."
 - **Close:** "Everything starts with one docker compose command, and GitHub Actions runs
-  242 tests on every push against a real Postgres."
+  243 tests on every push against a real Postgres."

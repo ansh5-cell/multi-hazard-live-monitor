@@ -374,5 +374,8 @@ the average over many incidents).
 numbers: fast, exact, and run on every push. The drill checks the whole chain for real, from
 the broker to Prometheus: slow, but it would catch a wrong address or a missing metric.
 
+**Silence is not proof of health.** "No alerts" can mean that all is well, or that the alarm
+is not plugged in. Our first real drill found exactly that: see [alert_drill.md](alert_drill.md).
+
 **Cleaning up after yourself.** The drill restarts the processor and deletes its test events
 even if it fails or someone presses Ctrl + C. A test must not leave a mess in live data.

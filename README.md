@@ -162,7 +162,7 @@ To look deeper, open http://localhost:9090/targets to see whether each service i
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-pytest                                    # 242 tests (database tests need the containers running)
+pytest                                    # 243 tests (database tests need the containers running)
 python -m processor.quality_report        # data quality report for the last 24 hours
 python -m tools.reliability_test          # crash things on purpose and count (about 2 minutes)
 python -m tools.alert_drill               # stop the processor and time the alerts (about 5 minutes)
