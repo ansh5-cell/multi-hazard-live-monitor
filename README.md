@@ -83,7 +83,7 @@ Fourteen Docker services start with one command. Each topic has 3 partitions.
 | Late events must count in the right time window | Windows computed by **event time** from a SQL view, so there is no watermark to miss | A fire delivered 3 hours late still lands in the right hour and the right cluster |
 | A rule that works on test data can be noisy on real data | The first cluster run found 56 clusters, mostly from unfelt micro-quakes; added a minimum-severity setting | 56 noisy clusters → about 24 meaningful ones |
 | Recovery after a crash took 42 seconds | Found by the reliability test (Kafka's default consumer session timeout is 45 s); lowered it to 10 s | Back to work after a crash: **42 s → 7 s** |
-| A dead service cannot report that it is dead | Prometheus visits every service, and Redpanda itself measures how many messages are waiting | Alert drill: processor stopped → **"service down" alert after 86 s**, recovered 30 s after the restart, 0 of 500 events lost ([report](docs/alert_drill.md)) |
+| A dead service cannot report that it is dead | Prometheus visits every service, and Redpanda itself measures how many messages are waiting | Alert drill: processor stopped → **"service down" alert after 88 s**, all clear 45 s after the restart, 0 of 500 events lost ([report](docs/alert_drill.md)) |
 
 ## Quickstart
 

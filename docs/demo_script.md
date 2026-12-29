@@ -67,7 +67,7 @@ Have these open in tabs: the dashboard (http://localhost:8501), the Redpanda con
   minute and a half. Bring it back with `docker compose start processor`.
 - **Say:** "Every service reports numbers about itself, and Prometheus collects them. A dead
   service can't report that it's dead, so Prometheus notices when it stops answering, and the
-  broker keeps measuring how many messages are waiting. I timed it with a drill: 86 seconds
+  broker keeps measuring how many messages are waiting. I timed it with a drill: 88 seconds
   from stopping the processor to the alert, and none of the 500 test events were lost."
 - **Be honest:** "Alerts show on this page. On a real team I'd also send them to a phone."
 
